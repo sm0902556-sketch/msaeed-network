@@ -1,11 +1,11 @@
 {
- "version": "1.2.1",
- "notes": "نطق التنبيهات بالعربي + كتم الصوت من جوه البرنامج",
+ "version": "1.2.2",
+ "notes": "الإشعار الصوتي بيقول اسم الجهاز الواقع والـ IP رقم رقم بالعربي",
  "files": {
   "server.js": "81b4d98985bc4b05d05cbc1ecf749d90bfad71c87c1903555fecff105b8550c2",
-  "package.json": "a8c1545571ccba65f1c75f15e60c70ba67c54baaffc2d19548960568de4ddc3f",
-  "public/index.html": "ada18c629fb6f006382e13e819a7d2bfe0332510e770be5e46b95e57ccc029ad",
-  "public/engine.js": "eecdb339fea53f53d6e0db0d0a65ab0d3bbac9771751c140ee6cae1003d380a4",
+  "package.json": "3fe6e7798e2a0967f7ace33f146530f7703969b9ede232f0c8c3a63dd90a4ee7",
+  "public/index.html": "d3e10e66ebd3f4a73d528048a1f70200661835f34d46ab411954b715c079b0f5",
+  "public/engine.js": "bdb37dfe78f12dfe4075b49a264f99160cfba391c0282a8b790f439ba818440d",
   "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
