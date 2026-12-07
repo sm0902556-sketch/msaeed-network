@@ -148,7 +148,9 @@ const isOp = () => ME && (ME.role === 'admin' || ME.role === 'operator');
 const isAdmin = () => ME && ME.role === 'admin';
 let refreshT = null;
 async function start() { await loadState(); render(); clearInterval(refreshT); refreshT = setInterval(async () => { await loadState(); checkAlerts(); if (document.hidden || $('.modal')) return; if (['home', 'devices', 'map'].includes(PAGE)) renderPage(); updBadges(); }, 8000); checkAlerts(); if (window.MSC && MSC.keepAlive) try { MSC.keepAlive(!!SND.get().bg); } catch {} }
-async function loadState() { try { const s = await api('state'); if (s.ok) ST = s; } catch {} }
+// لما البرنامج يتحدث، الصفحة المفتوحة بتعمل ريفريش لوحدها علشان تاخد النسخة الجديدة
+let PAGE_VER = null;
+async function loadState() { try { const s = await api('state'); if (s.ok) { if (!LOCAL && PAGE_VER && s.version !== PAGE_VER) { location.reload(); return; } PAGE_VER = PAGE_VER || s.version; ST = s; } } catch {} }
 function go(p) { PAGE = p; location.hash = p; render(); }
 function updBadges() { document.querySelectorAll('[data-bd=alerts]').forEach(e => { e.textContent = ST.unread || ''; e.style.display = ST.unread ? '' : 'none'; }); }
 function render() {
@@ -562,7 +564,7 @@ let TTSQ = [], TTSA = null;
 function playTtsQueue() {
   if (TTSA || !TTSQ.length) return; const t = TTSQ.shift();
   const a = new Audio((LOCAL ? '' : '/') + 'api/tts?t=' + encodeURIComponent(t)); a.volume = SND.get().vol; TTSA = a;
-  const next = () => { TTSA = null; playTtsQueue(); }; a.onended = next; a.onerror = next; a.play().catch(next);
+  const next = () => { TTSA = null; playTtsQueue(); }; a.onended = next; a.onerror = () => { if (!window._ttsErr) { window._ttsErr = 1; toast('❌ مقدرش يجيب النطق العربي — اتأكد إن الكمبيوتر عليه نت', 5000); } next(); }; a.play().catch(e => { if (!window._ttsPl) { window._ttsPl = 1; toast('🔈 اضغط في أي مكان في الصفحة علشان الصوت يشتغل', 5000); } next(); });
 }
 function arVoice() { try { return speechSynthesis.getVoices().find(x => /^ar/i.test(x.lang)); } catch { return null; } }
 try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch {}
