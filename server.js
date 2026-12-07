@@ -17,7 +17,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { Client } = require('ssh2');
 
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -175,6 +175,7 @@ if [ -f /etc/openwrt_release ]; then echo "OS=openwrt";
  echo "##MEM"; grep -E 'MemTotal|MemAvailable' /proc/meminfo
  echo "##MACS"; for n in /sys/class/net/*; do echo "$(basename $n) $(cat $n/address 2>/dev/null)"; done
  echo "##LOOP"; dmesg 2>/dev/null | grep -iE "own address as source|loop detected|loop on port|storm|blocking state" | tail -25
+ echo "##UPL"; gw=$(ip route 2>/dev/null | awk '/default/{print $3; exit}'); [ -z "$gw" ] && gw=$(uci -q get network.lan.gateway); mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); [ -z "$mac" ] && [ -n "$gw" ] && ping -c1 -W1 $gw >/dev/null 2>&1 && mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); [ -n "$mac" ] && bridge fdb show 2>/dev/null | grep -i "$mac" | grep -v self | awk '{print $3; exit}'
  echo "##WIFI"; for i in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do echo "@@IF $i"; iwinfo $i info 2>/dev/null; echo "@@ST"; iw dev $i station dump 2>/dev/null | grep -E '^Station|signal:|connected time|tx bitrate|rx bitrate|inactive time'; done
  echo "##END"
 elif command -v mca-status >/dev/null 2>&1; then echo "OS=airos";
@@ -228,6 +229,7 @@ function parseOpenWrt(s) {
   d.mem = parseMem(s.MEM);
   d.ifaces = parseMacs(s.MACS);
   d.loopLines = (s.LOOP || []).map(l => l.trim()).filter(Boolean);
+  d.uplink = ((s.UPL || [])[0] || '').trim() || null;
   d.radios = []; let r = null, inSt = false, sta = null;
   for (const l of s.WIFI || []) {
     let m;
@@ -669,6 +671,7 @@ function loopPorts(lines) {
 const isLoopLine = l => /own address as source|loop detected|loop on port|storm/i.test(l);
 function loopCheck() {
   if (!db.settings.protect.loopEnabled) return;
+  const upstream = [];
   for (const d of Object.values(db.devices)) {
     if (!d.online || !Array.isArray(d.loopLines)) continue;
     const lines = d.loopLines.filter(isLoopLine);
@@ -676,13 +679,32 @@ function loopCheck() {
     if (d.loopTs != null && d.uptime != null && d.uptime < d.loopTs) d.loopTs = 0;
     const fresh = d.loopTs == null ? [] : lines.filter(l => dmesgTs(l) > d.loopTs);
     if (lines.length) d.loopTs = Math.max(d.loopTs || 0, ...lines.map(dmesgTs)); else if (d.loopTs == null) d.loopTs = 0;
-    if (fresh.length) {
-      const ports = loopPorts(fresh);
+    // تنبيه قديم كان على بورت النت → ده مش لوب في الأكسس نفسه
+    if (d.loopInfo && d.uplink && d.loopInfo.ports?.length && d.loopInfo.ports.every(p => p === d.uplink)) { d.loopUp = { at: d.loopAt, lines: d.loopInfo.lines, port: d.uplink }; d.loopAt = null; d.loopInfo = null; }
+    if (!fresh.length) continue;
+    const ports = loopPorts(fresh);
+    const local = ports.filter(p => p !== d.uplink);
+    const onUplink = d.uplink && ports.includes(d.uplink);
+    if (local.length || (!ports.length && !onUplink)) {
       d.loopAt = Date.now();
-      d.loopInfo = { at: Date.now(), lines: fresh.slice(-12), ports, count: fresh.length };
-      addAlert('crit', d, 'loop', `لوب على ${label(d)} 🔁`, `${d.ip}${ports.length ? ` — على بورت ${ports.join('، ')}` : ''}\n${fresh.length} رسالة لوب جديدة في سجل الجهاز`);
+      d.loopInfo = { at: Date.now(), lines: fresh.slice(-12), ports: local, count: fresh.length };
+      addAlert('crit', d, 'loop', `لوب على ${label(d)} 🔁`, `${d.ip}${local.length ? ` — على بورت ${local.join('، ')}` : ''}\n${fresh.length} رسالة لوب جديدة في سجل الجهاز`);
     }
+    if (onUplink) { d.loopUp = { at: Date.now(), lines: fresh.filter(l => l.includes(d.uplink)).slice(-8), port: d.uplink }; upstream.push(d); }
   }
+  if (upstream.length) {
+    const where = loopSource(upstream);
+    addAlert('crit', upstream[0], 'loop-up', `لوب في الشبكة قبل ${upstream.length === 1 ? label(upstream[0]) : upstream.length + ' أكسس'} 🔁`,
+      `الأكسس${upstream.length > 1 ? 'ات' : ''} دي بتستقبل باكتاتها راجعة عليها من بورت النت، يعني اللوب مش فيها — اللوب قبلها:\n${upstream.slice(0, 12).map(d => `• ${label(d)} (${d.ip}) — بورت النت ${d.uplink}`).join('\n')}\n📍 ${where}`);
+  }
+}
+// بيحدد مكان اللوب المحتمل: أقرب جهاز مشترك فوق الأكسسات المتأثرة
+function loopSource(list) {
+  const chains = list.map(d => [d, ...ancestors(d)].map(x => x.id));
+  const common = chains[0].find(id => chains.every(c => c.includes(id)) && !list.some(d => d.id === id));
+  if (common && db.devices[common]) { const c = db.devices[common]; return `غالباً اللوب عند ${label(c)} (${c.ip}) أو في الكابلات اللي خارجة منه`; }
+  const nets = [...new Set(list.map(d => d.ip.split('.').slice(0, 3).join('.') + '.x'))];
+  return `غالباً اللوب على المايكروتك أو سويتش رينج ${nets.join('، ')} — أو كابل راجع بين أكسسين في الرينج ده`;
 }
 // معرفة بورت الأبلينك (اللي جاي منه النت) علشان ماتقفلهوش بالغلط
 const UPLINK_CMD = `gw=$(ip route 2>/dev/null | awk '/default/{print $3; exit}'); [ -z "$gw" ] && gw=$(uci -q get network.lan.gateway); [ -n "$gw" ] && ping -c1 -W1 $gw >/dev/null 2>&1; mac=$(ip neigh show $gw 2>/dev/null | awk '{print $5; exit}'); echo "GW=$gw"; echo "GWMAC=$mac"; [ -n "$mac" ] && bridge fdb show 2>/dev/null | grep -i "$mac" | grep -v self | awk '{print "UPLINK="$3; exit}'; for p in /sys/class/net/*; do n=$(basename $p); [ -e $p/brport ] && echo "PORT=$n $(cat $p/operstate)"; done`;
@@ -763,14 +785,19 @@ async function runScheduledRestart(source) {
     if (N.scope === 'ids') devs = devs.filter(d => N.ids.includes(d.id));
     const offBefore = Object.values(db.devices).filter(d => !d.online).map(label);
     devs.sort((a, b) => depth(b) - depth(a)); // من آخر السلسلة لأولها
-    restartJob.stage = 'restart'; restartJob.total = devs.length;
-    const levels = [...new Set(devs.map(depth))];
-    for (const lv of levels) {
-      await pool(devs.filter(d => depth(d) === lv), 8, async d => { try { await restartDevice(d.id, N.mode); restartJob.done++; } catch {} });
-      await new Promise(r => setTimeout(r, N.mode === 'reboot' ? 5000 : 2000));
+    restartJob.stage = 'restart'; restartJob.total = devs.length; restartJob.failed = [];
+    // الأمر بيتبعت لكل الأجهزة مرة واحدة، وبعدين اللي ماوصلهوش بيتبعتله تاني
+    let pending = devs;
+    for (let attempt = 1; attempt <= 3 && pending.length; attempt++) {
+      restartJob.attempt = attempt;
+      const failed = [];
+      await pool(pending, 48, async d => { try { await restartDevice(d.id, N.mode); restartJob.done++; } catch { failed.push(d); } });
+      pending = failed;
+      if (pending.length && attempt < 3) await new Promise(r => setTimeout(r, 15000));
     }
+    restartJob.failed = pending.map(label);
     addAlert('info', null, 'nightly', `${source === 'manual' ? 'ريستارت يدوي' : 'الريستارت المجدول'} خلص (${modeAr})`,
-      `اتعمل لـ ${restartJob.done} من ${devs.length} جهاز${offBefore.length ? `\nكانوا واقعين قبل الريستارت: ${offBefore.slice(0, 15).join('، ')}` : ''}`);
+      `اتعمل لـ ${restartJob.done} من ${devs.length} جهاز${pending.length ? `\nماوصلهمش الأمر بعد 3 محاولات: ${pending.slice(0, 15).map(label).join('، ')}` : ''}${offBefore.length ? `\nكانوا واقعين قبل الريستارت: ${offBefore.slice(0, 15).join('، ')}` : ''}`);
     if (N.verify !== false) { // نستنى الأجهزة ترجع ونتأكد
       restartJob.stage = 'verify';
       await new Promise(r => setTimeout(r, N.mode === 'reboot' ? 150000 : 45000));
@@ -932,7 +959,8 @@ app.post('/api/restart', auth(), needLicense, async (req, res) => {
   try { await restartDevice(d.id, req.body.mode === 'reboot' ? 'reboot' : 'wifi'); addAlert('info', d, 'manual', `${req.body.mode === 'reboot' ? 'ريستارت' : 'ريستارت وايرلس'}: ${label(d)}`, `بواسطة ${req.user.name}`); res.json({ ok: true }); }
   catch (e) { res.json({ ok: false, error: e.message }); }
 });
-app.get('/api/protect', auth(), needLicense, (req, res) => res.json({ ok: true, dhcp: db.dhcpSeen, loops: Object.values(db.devices).filter(d => d.loopAt).map(d => ({ id: d.id, name: label(d), ip: d.ip, at: d.loopAt, info: d.loopInfo || null, portDown: d.loopPortDown || null, os: d.os })), settings: db.settings.protect, running: dhcpRunning }));
+app.get('/api/protect', auth(), needLicense, (req, res) => res.json({ ok: true, dhcp: db.dhcpSeen, loops: Object.values(db.devices).filter(d => d.loopAt).map(d => ({ id: d.id, name: label(d), ip: d.ip, at: d.loopAt, info: d.loopInfo || null, portDown: d.loopPortDown || null, os: d.os, uplink: d.uplink || null })),
+    upstream: (() => { const L = Object.values(db.devices).filter(d => d.loopUp && Date.now() - d.loopUp.at < 6 * 3600e3); return L.length ? { list: L.map(d => ({ id: d.id, name: label(d), ip: d.ip, port: d.loopUp.port, at: d.loopUp.at, lines: d.loopUp.lines })), where: loopSource(L) } : null; })(), settings: db.settings.protect, running: dhcpRunning }));
 app.post('/api/protect/dhcp-now', auth(), needLicense, async (req, res) => { await dhcpCheck(true); res.json({ ok: true, dhcp: db.dhcpSeen }); });
 app.post('/api/protect/allow', auth('admin'), (req, res) => { const s = String(req.body.server || ''); const A = db.settings.protect.allowedDhcp; if (req.body.remove) db.settings.protect.allowedDhcp = A.filter(x => x !== s); else if (s && !A.includes(s)) A.push(s); saveDb(); res.json({ ok: true }); });
 app.post('/api/protect/loop-fix', auth(), needLicense, async (req, res) => {
@@ -940,7 +968,7 @@ app.post('/api/protect/loop-fix', auth(), needLicense, async (req, res) => {
 });
 app.get('/api/restart/job', auth(), (req, res) => res.json({ ok: true, job: restartJob }));
 app.post('/api/restart/run-now', auth('admin'), needLicense, (req, res) => { if (restartJob.running) return res.json({ ok: false, error: 'فيه ريستارت شغال دلوقتي' }); runScheduledRestart('manual'); res.json({ ok: true }); });
-app.post('/api/protect/clear-loop', auth(), (req, res) => { const d = db.devices[req.body.id]; if (d) d.loopAt = null; saveDb(); res.json({ ok: true }); });
+app.post('/api/protect/clear-loop', auth(), (req, res) => { if (req.body.upstream) { for (const d of Object.values(db.devices)) d.loopUp = null; } else { const d = db.devices[req.body.id]; if (d) { d.loopAt = null; d.loopInfo = null; } } saveDb(); res.json({ ok: true }); });
 app.get('/api/report/preview', auth(), (req, res) => res.json({ ok: true, text: dailyReport() }));
 app.post('/api/report/send', auth('admin'), async (req, res) => res.json(await sendTelegram(dailyReport())));
 app.post('/api/program/preview', auth(), (req, res) => res.json({ ok: true, script: programScript({ ...db.settings.apProfile, ...(req.body.profile || {}) }) }));
@@ -1027,4 +1055,4 @@ if (require.main === module) {
   });
   srv.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `البورت ${PORT} مستخدم — البرنامج شغال بالفعل` : e.message); process.exit(e.code === 'EADDRINUSE' ? 3 : 1); });
 }
-module.exports = { loopCheck, loopPorts, app, programScript, chainAlerts, computeStuck, dailyReport, botCommand, parseCollect, expandRange, buildTopology, healthOf, db: () => db };
+module.exports = { loopSource, loopCheck, loopPorts, app, programScript, chainAlerts, computeStuck, dailyReport, botCommand, parseCollect, expandRange, buildTopology, healthOf, db: () => db };
