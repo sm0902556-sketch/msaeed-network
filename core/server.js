@@ -89,6 +89,14 @@ function normalizeDb(x) {
   if (!x.meta.installId) x.meta.installId = 'MSC-' + crypto.randomBytes(4).toString('hex').toUpperCase();
   for (const d of Object.values(x.devices)) { d.tags = d.tags || []; d.check = d.check || { type: 'auto' }; }
   // النسخة 1.0.0 كانت بتبدأ الرينجات من .1 — نخليها من .2
+  // النسخ الأولى كانت بتضيف الـ .1 (المايكروتك) كجهاز عام من الاكتشاف — بنشيلهم
+  if (!x.meta.removedGw) {
+    const gw = Object.values(x.devices).filter(d => /^192\.168\.\d+\.1$/.test(d.ip) && d.discoveredAt && (!d.family || d.family === 'generic'));
+    for (const g of gw) { for (const d of Object.values(x.devices)) if (d.parentId === g.id) { d.parentId = null; d.parentLocked = false; } delete x.devices[g.id]; delete (x.history || {})[g.id]; }
+    const now = Date.now(); for (const i of x.incidents || []) if (!i.end && !x.devices[i.deviceId]) { i.end = now; i.dur = Math.round((now - i.start) / 1000); }
+    for (const a of x.inbox || []) if (a.deviceId && !x.devices[a.deviceId]) a.read = true;
+    x.meta.removedGw = true;
+  }
   if (!x.meta.rangesFrom2) { x.settings.ranges = x.settings.ranges.map(r => /^192\.168\.\d+\.0\/24$/.test(r) ? r.replace('.0/24', '.2-254') : r); x.meta.rangesFrom2 = true; }
   return x;
 }
@@ -488,7 +496,7 @@ function notifyChanges(changed) {
   }
   for (const { d, since } of changed.filter(c => c.ev === 'up')) {
     const dur = since ? fmtDur((Date.now() - since) / 1000) : '';
-    addInbox('ok', d, `${label(d)} رجع شغال ✅`, dur ? `كان واقع ${dur}` : d.ip);
+    addInbox('ok', d, `${label(d)} رجع شغال ✅`, dur ? `${d.ip} — كان واقع ${dur}` : d.ip);
     if (T.notifyUp) lines.push(`🟢 <b>رجع:</b> ${escH(label(d))} (${d.ip})${dur ? ' — كان واقع ' + dur : ''}`);
   }
   if (lines.length) queueTelegram(lines.join('\n'), crit);
@@ -645,7 +653,7 @@ function autoParents() {
   for (const d of devs) {
     if (d.parentId || d.parentLocked) continue;
     const gw = d.ip.replace(/\.\d+$/, '.1'); const g = byIp[gw];
-    if (g && g.id !== d.id) d.parentId = g.id;
+    if (g && g.id !== d.id && g.family !== 'generic') d.parentId = g.id;
   }
   for (const d of devs) { const seen = new Set([d.id]); let p = d.parentId; while (p) { if (seen.has(p)) { d.parentId = null; break; } seen.add(p); p = db.devices[p]?.parentId; } }
 }

@@ -190,7 +190,7 @@ async function pHome(el) {
   const ib = await api('inbox'); const box = $('#hInbox'); if (box && ib.ok) box.innerHTML = ib.list.slice(0, 8).map(inboxRow).join('') || '<div class="muted">مفيش تنبيهات</div>';
 }
 const LV = { crit: '🔴', warn: '🟠', ok: '🟢', info: '🔵' };
-const inboxRow = a => `<div class="it" ${a.deviceId ? `onclick="devModal('${a.deviceId}')"` : ''} style="${a.read ? 'opacity:.7' : ''}"><span>${LV[a.lvl] || '•'}</span><div class="sp"><b>${esc(a.title)}</b><div class="xs muted" style="white-space:pre-line">${esc(a.body)}</div></div><span class="xs muted">${fmtT(a.at)}</span></div>`;
+const inboxRow = a => { const d = a.deviceId && ST ? devById(a.deviceId) : null; return `<div class="it" ${a.deviceId ? `onclick="devModal('${a.deviceId}')"` : ''} style="${a.read ? 'opacity:.7' : ''}"><span>${LV[a.lvl] || '•'}</span><div class="sp"><b>${esc(a.title)}</b>${d ? ` <span class="ltr tag">${d.ip}</span>` : ''}<div class="xs muted" style="white-space:pre-line">${esc(d ? String(a.body).replace(d.ip + ' — ', '').replace(new RegExp('^' + d.ip.replace(/\./g, '\\.') + '$'), '') : a.body)}</div></div><span class="xs muted">${fmtT(a.at)}</span></div>` };
 
 /* ---------- الأجهزة ---------- */
 function filtered() {

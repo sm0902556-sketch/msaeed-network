@@ -1,11 +1,11 @@
 {
- "version": "1.1.0",
- "notes": "إشعارات صوتية: إنذار لما جهاز يقع ونطق بالعربي",
+ "version": "1.1.1",
+ "notes": "شيل الـ .1 (المايكروتك) اللي اتضاف بالغلط + الـ IP جنب كل تنبيه",
  "files": {
-  "server.js": "0e9fce6605a476b2e34ce5662b2d8de63dfe3ff1a4dd9b203c6cef1a52ee3c60",
-  "package.json": "a65b932e8ede1fda9020d9c1a41168e233592c65a874b7a1c259809e82660ed4",
-  "public/index.html": "b3b91788710628b41fdaf02263628dcb399bf0a50e9f10aac42a4cba8ba0ebc3",
-  "public/engine.js": "fd7644c93bbe7e2e5c4b67fe18f8a6d6584b15536fa1e669b5a82a3d3938a43b",
+  "server.js": "02d8f6b995dd198e67525ebb04f9fe1a6afa4c7d5b82dcf6dd85da2850ae0632",
+  "package.json": "df857a74f4819d22795c2e24bb987aa8b8b369d28c6249dde0df78d334d4b3cd",
+  "public/index.html": "b5c2968ae76b2311868ba3ac109715431f07865c263806a45871f20bf888073f",
+  "public/engine.js": "b21390d38c115ad14569c0935921f05104183960d039b3c5b1b566f7bebaf044",
   "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
