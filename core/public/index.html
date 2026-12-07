@@ -147,7 +147,7 @@ const PAGES = [
 const isOp = () => ME && (ME.role === 'admin' || ME.role === 'operator');
 const isAdmin = () => ME && ME.role === 'admin';
 let refreshT = null;
-async function start() { await loadState(); render(); clearInterval(refreshT); refreshT = setInterval(async () => { if (document.hidden || $('.modal')) return; await loadState(); if (['home', 'devices', 'map'].includes(PAGE)) renderPage(); updBadges(); }, 8000); }
+async function start() { await loadState(); render(); clearInterval(refreshT); refreshT = setInterval(async () => { await loadState(); checkAlerts(); if (document.hidden || $('.modal')) return; if (['home', 'devices', 'map'].includes(PAGE)) renderPage(); updBadges(); }, 8000); checkAlerts(); if (window.MSC && MSC.keepAlive) try { MSC.keepAlive(!!SND.get().bg); } catch {} }
 async function loadState() { try { const s = await api('state'); if (s.ok) ST = s; } catch {} }
 function go(p) { PAGE = p; location.hash = p; render(); }
 function updBadges() { document.querySelectorAll('[data-bd=alerts]').forEach(e => { e.textContent = ST.unread || ''; e.style.display = ST.unread ? '' : 'none'; }); }
@@ -160,7 +160,7 @@ function render() {
   <main id="page"></main></div><nav class="bot">${nav('')}</nav>`;
   renderPage();
 }
-function head(title, extra = '') { return `<div class="top"><h1>${title}</h1>${extra}<button class="btn sm" onclick="toggleTheme()" title="الثيم">🌓</button></div>`; }
+function head(title, extra = '') { const on = SND.get().on; return `<div class="top"><h1>${title}</h1>${extra}<button class="btn sm" id="sndBtn" onclick="SND.toggle()" title="الإشعارات الصوتية">${on ? (audioOk() ? '🔊' : '🔈 اضغط لتفعيل الصوت') : '🔇'}</button><button class="btn sm" onclick="toggleTheme()" title="الثيم">🌓</button></div>`; }
 function renderPage() {
   const el = $('#page'); if (!el) return;
   const f = { home: pHome, devices: pDevices, map: pMap, discover: pDiscover, alerts: pAlerts, traffic: pTraffic, ops: pOps, settings: pSettings }[PAGE] || pHome;
@@ -452,14 +452,92 @@ async function schedEdit(id) {
 }
 async function saveSched(id) { const b = { id: id || undefined, name: $('#s_n').value, time: $('#s_t').value, action: $('#s_a').value, gapSec: Number($('#s_g').value), target: getTarget('st'), days: [...document.querySelectorAll('.sd:checked')].map(x => +x.value), cmd: $('#s_c').value, enabled: $('#s_e').checked }; if (await act('schedules', b, 'اتحفظ ✅')) { closeModal(); renderPage(); } }
 
+
+/* ---------- الإشعارات الصوتية ---------- */
+// الإعدادات دي محفوظة على الجهاز ده بس (كل كمبيوتر/موبايل ليه إعداده)
+const SND = {
+  def: { on: true, voice: true, crit: true, up: true, warn: false, repeat: true, repeatSec: 60, vol: 0.9, sys: true, bg: true },
+  get() { try { return Object.assign({}, this.def, JSON.parse(localStorage.getItem('msc_snd') || '{}')); } catch { return Object.assign({}, this.def); } },
+  set(o) { const v = Object.assign(this.get(), o); try { localStorage.setItem('msc_snd', JSON.stringify(v)); } catch {} if (window.MSC && MSC.keepAlive) try { MSC.keepAlive(!!v.bg); } catch {} return v; },
+  toggle() { const v = this.set({ on: !this.get().on }); unlockAudio(); if (v.on) { playKind('ok'); toast('🔊 الإشعارات الصوتية شغالة'); } else toast('🔇 الصوت اتقفل'); renderPage(); },
+};
+const NATIVE_SND = () => !!(window.MSC && MSC.notify);
+let ACTX = null;
+function actx() { try { if (!ACTX) ACTX = new (window.AudioContext || window.webkitAudioContext)(); if (ACTX.state === 'suspended') ACTX.resume(); } catch {} return ACTX; }
+const audioOk = () => NATIVE_SND() || (ACTX && ACTX.state === 'running');
+function unlockAudio() { actx(); if ('Notification' in window && Notification.permission === 'default' && SND.get().sys && !NATIVE_SND()) try { Notification.requestPermission(); } catch {} const b = $('#sndBtn'); if (b && SND.get().on) b.textContent = '🔊'; }
+// المتصفح مش بيسمح بالصوت غير بعد أول ضغطة في الصفحة
+document.addEventListener('pointerdown', () => { if (!ACTX || ACTX.state !== 'running') unlockAudio(); }, { capture: true });
+function tones(seq, type = 'sine') {
+  const c = actx(); if (!c || c.state !== 'running') return; const vol = SND.get().vol; let t = c.currentTime + 0.02;
+  for (const [f, d, g = 1] of seq) { if (f) { const o = c.createOscillator(), a = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol * 0.5 * g, t + 0.02); a.gain.setValueAtTime(vol * 0.5 * g, t + d - 0.04); a.gain.linearRampToValueAtTime(0, t + d); o.connect(a); a.connect(c.destination); o.start(t); o.stop(t + d + 0.02); } t += d; }
+}
+function playKind(k) {
+  if (k === 'crit') tones([[880, .28], [620, .28], [880, .28], [620, .28], [880, .28], [620, .4], [0, .15], [988, .5]], 'square');   // إنذار
+  else if (k === 'ok') tones([[660, .14], [880, .14], [1175, .32]]);                                                                      // رجع
+  else tones([[740, .18], [0, .08], [740, .18]], 'triangle');                                                                              // تنبيه
+}
+const clean = t => String(t || '').replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, '').replace(/\s+/g, ' ').trim();
+function speak(text) {
+  text = clean(text); if (!text) return;
+  if (window.MSC && MSC.speak) { try { MSC.speak(text); } catch {} return; }
+  try { const u = new SpeechSynthesisUtterance(text); const v = speechSynthesis.getVoices().find(x => /^ar/i.test(x.lang)); if (v) u.voice = v; u.lang = v ? v.lang : 'ar-EG'; u.rate = 0.95; u.volume = SND.get().vol; setTimeout(() => speechSynthesis.speak(u), 2600); } catch {}
+}
+function sysNotify(a) {
+  const S = SND.get(); if (!S.sys) return;
+  if (NATIVE_SND()) { try { MSC.notify(clean(a.title), a.body || '', a.lvl || 'info'); } catch {} return; }
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') try { new Notification(clean(a.title), { body: a.body || '', icon: 'icon.svg', tag: a.id, requireInteraction: a.lvl === 'crit' }); } catch {}
+}
+let LASTA = null, lastRing = 0;
+async function checkAlerts(force) {
+  if (!ST) return;
+  if (LASTA == null) { LASTA = Number((() => { try { return localStorage.getItem('msc_lasta'); } catch { return 0; } })()) || ST.lastAlertAt || Date.now(); }
+  const S = SND.get();
+  if (ST.lastAlertAt > LASTA || force) {
+    let r; try { r = await api('inbox'); } catch { return; }
+    const fresh = r.list.filter(a => a.at > LASTA).reverse(); LASTA = Math.max(LASTA, ...r.list.map(a => a.at)); try { localStorage.setItem('msc_lasta', LASTA); } catch {}
+    if (S.on && fresh.length) announce(fresh);
+  }
+  // تكرار الإنذار طول ما فيه أجهزة واقعة ولسه ماشفتش التنبيهات
+  if (S.on && S.repeat && ST.critUnread && ST.summary.down > 0 && Date.now() - lastRing > S.repeatSec * 1000) { lastRing = Date.now(); if (NATIVE_SND()) { try { MSC.alarm(); } catch {} } else playKind('crit'); if (S.voice) speak(`لسه فيه ${ST.summary.down} جهاز واقع`); }
+}
+function announce(list) {
+  const S = SND.get();
+  const want = list.filter(a => (a.lvl === 'crit' && S.crit) || (a.lvl === 'ok' && S.up) || ((a.lvl === 'warn' || a.lvl === 'info') && S.warn));
+  if (!want.length) return;
+  const top = want.find(a => a.lvl === 'crit') || want.find(a => a.lvl === 'warn') || want[0];
+  lastRing = Date.now();
+  for (const a of want.slice(-5)) sysNotify(a);
+  if (!NATIVE_SND()) playKind(top.lvl === 'crit' ? 'crit' : top.lvl === 'ok' ? 'ok' : 'warn');
+  if (S.voice) {
+    const say = want.slice(0, 3).map(a => a.lvl === 'crit' ? 'انتباه. ' + a.title : a.title).join('. ');
+    speak(say + (want.length > 3 ? `. و ${want.length - 3} تنبيهات تانية` : ''));
+  }
+}
+function soundUI(sb) {
+  const S = SND.get(); const ck = (k, t, d = '') => `<label class="row" style="margin:8px 0;align-items:flex-start"><input type="checkbox" class="chk" ${S[k] ? 'checked' : ''} onchange="SND.set({${k}:this.checked});soundUI($('#sb'))"><span>${t}${d ? `<div class="xs muted">${d}</div>` : ''}</span></label>`;
+  sb.innerHTML = `<div class="card"><div class="row"><h3 class="sp" style="margin:0">🔊 الإشعارات الصوتية</h3><span class="xs muted">الإعداد ده للجهاز ده بس</span></div>
+  ${ck('on', '<b>تشغيل الإشعارات الصوتية</b>')}
+  ${ck('crit', '🔴 إنذار لما جهاز يقع')}${ck('up', '🟢 صوت لما جهاز يرجع')}${ck('warn', '🟠 صوت للتنبيهات التانية (بورت وقع، ريستارت…)')}
+  ${ck('voice', '🗣️ ينطق التنبيه بالعربي', 'مثلاً: «انتباه. أكسس 90.15 واقع»')}
+  ${ck('repeat', '🔁 كرّر الإنذار لحد ما تفتح صفحة التنبيهات', 'طول ما فيه أجهزة لسه واقعة')}
+  <div class="fr"><div><label class="f">التكرار كل (ثانية)</label><input type="number" min="20" value="${S.repeatSec}" onchange="SND.set({repeatSec:Math.max(20,+this.value)})"></div>
+  <div><label class="f">علو الصوت ${NATIVE_SND() ? '(على الموبايل بيمشي على صوت المنبه)' : ''}</label><input type="range" style="accent-color:var(--gold);padding:0" min="0.1" max="1" step="0.1" value="${S.vol}" onchange="SND.set({vol:+this.value});playKind('ok')"></div></div>
+  ${ck('sys', '🔔 إشعار على الشاشة', NATIVE_SND() ? 'إشعار أندرويد بصوت المنبه للواقع، حتى والتطبيق في الخلفية' : 'إشعار ويندوز لما تكون الصفحة مش قدامك')}
+  ${window.MSC && MSC.keepAlive ? ck('bg', '📱 خلي التطبيق شغال في الخلفية', 'علشان المراقبة والإنذار يفضلوا شغالين والموبايل مقفول (بيظهر إشعار ثابت صغير)') : ''}
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="unlockAudio();NATIVE_SND()?MSC.notify('تجربة: أكسس 90.15 واقع','192.168.90.15','crit'):playKind('crit');if(SND.get().voice)speak('انتباه. أكسس 90.15 واقع')">🔴 جرّب الإنذار</button>
+  <button class="btn" onclick="unlockAudio();NATIVE_SND()?MSC.notify('تجربة: أكسس 90.15 رجع شغال','','ok'):playKind('ok');if(SND.get().voice)speak('أكسس 90.15 رجع شغال')">🟢 جرّب الرجوع</button></div>
+  ${!NATIVE_SND() ? `<div class="muted xs" style="margin-top:10px">المتصفح مش بيشغّل صوت غير بعد ما تضغط في الصفحة مرة. لو الزرار فوق مكتوب عليه «اضغط لتفعيل الصوت» اضغط عليه. خلي الصفحة مفتوحة (ممكن تبقى متصغّرة).</div>` : ''}</div>`;
+}
+
 /* ---------- الإعدادات ---------- */
 let STAB = 'general', SET = null;
 async function pSettings(el) {
-  const tabs = [['general', '⚙️ عام'], ['sites', '📍 المواقع'], ['creds', '🔑 اليوزرات'], ['tg', '✈️ تليجرام'], ['users', '👥 الحسابات'], ['backup', '💾 الباك أب'], ['about', 'ℹ️ عن البرنامج']].filter(([k]) => isAdmin() || ['sites', 'about'].includes(k));
+  const tabs = [['general', '⚙️ عام'], ['sound', '🔊 الصوت'], ['sites', '📍 المواقع'], ['creds', '🔑 اليوزرات'], ['tg', '✈️ تليجرام'], ['users', '👥 الحسابات'], ['backup', '💾 الباك أب'], ['about', 'ℹ️ عن البرنامج']].filter(([k]) => isAdmin() || ['sites', 'sound', 'about'].includes(k));
   if (!tabs.find(t => t[0] === STAB)) STAB = tabs[0][0];
   el.innerHTML = head('الإعدادات') + `<div class="tabs">${tabs.map(([k, t]) => `<button class="${STAB === k ? 'on' : ''}" onclick="STAB='${k}';renderPage()">${t}</button>`).join('')}</div><div id="sb"></div>`;
   const sb = $('#sb');
-  if (isAdmin() && STAB !== 'sites' && STAB !== 'about') { const r = await api('settings'); SET = r; }
+  if (isAdmin() && !['sites', 'about', 'sound'].includes(STAB)) { const r = await api('settings'); SET = r; }
   const S = SET?.settings;
   if (STAB === 'general') sb.innerHTML = `<div class="card"><div class="fr"><div><label class="f">اسم الشبكة</label><input id="g_n" value="${esc(S.networkName)}"></div><div><label class="f">الفحص كل (ثانية)</label><input id="g_i" type="number" value="${S.intervalSec}"></div><div><label class="f">مهلة الرد (ms)</label><input id="g_t" type="number" value="${S.timeoutMs}"></div><div><label class="f">يتحسب واقع بعد كام فشل ورا بعض</label><input id="g_f" type="number" value="${S.failThreshold}"></div><div><label class="f">قراية الترافيك كل (ثانية)</label><input id="g_tr" type="number" value="${S.trafficSec}"></div></div>
    <label class="f">رينجات الاكتشاف الافتراضية (كل سطر رينج)</label><textarea id="g_r">${esc(S.ranges.join('\n'))}</textarea><button class="btn p" style="margin-top:12px" onclick="saveSet({networkName:$('#g_n').value,intervalSec:+$('#g_i').value,timeoutMs:+$('#g_t').value,failThreshold:+$('#g_f').value,trafficSec:+$('#g_tr').value,ranges:$('#g_r').value.split('\\n')})">حفظ</button></div>`;
@@ -477,6 +555,7 @@ async function pSettings(el) {
     <div class="card"><h3>استرجاع</h3><div class="muted sm">البيانات الحالية بتتحفظ نسخة منها الأول، وبعد الاسترجاع البرنامج بيعيد تشغيل نفسه.</div><div class="row" style="margin-top:10px"><input type="file" id="bk_f" accept=".mscbak,application/json" style="max-width:300px"><input id="bk_rp" type="password" placeholder="كلمة سر الباك أب" style="max-width:240px"><button class="btn r" onclick="doRestore()">⬆️ استرجاع</button></div></div>
     <div class="card"><div class="row"><h3 class="sp" style="margin:0">نسخ تلقائية على الجهاز</h3><label class="row sm"><input type="checkbox" class="chk" ${S.autoBackup ? 'checked' : ''} onchange="saveSet({autoBackup:this.checked})"> نسخة كل يوم</label><button class="btn sm" onclick="act('backups/now',{},'اتعملت نسخة').then(()=>renderPage())">نسخة دلوقتي</button></div>
     <div class="list" style="margin-top:8px">${b.files.slice(0, 30).map(f => `<div class="it"><span class="ltr sp xs">${esc(f.f)}</span><span class="xs muted">${Math.round(f.size / 1024)} KB</span><button class="btn sm" onclick="if(confirm('ترجّع النسخة دي؟'))act('backups/restore',{f:'${esc(f.f)}'},'اترجعت ✅').then(()=>setTimeout(boot,2500))">استرجاع</button></div>`).join('') || '<div class="muted">لسه مفيش</div>'}</div></div>`; }
+  if (STAB === 'sound') soundUI(sb);
   if (STAB === 'about') { const u = ST.update || {}; const US = { idle: 'لسه ماشيّكش', checking: 'بيشيّك…', uptodate: '✅ عندك آخر نسخة', available: 'في نسخة جديدة', downloading: 'بينزّل…', restarting: 'اتحدث وبيعيد التشغيل…', error: 'مقدرش يشيّك' };
     sb.innerHTML = `<div class="card" style="text-align:center"><div class="logo" style="margin:0 auto 10px;width:64px;height:64px;font-size:22px">MS</div><h2 style="margin:0;direction:ltr">M saeed Core</h2><div class="muted">نظام مراقبة الشبكة وتشغيل الأجهزة</div><div style="margin:10px 0">نسخة <b>${esc(ST.version)}</b>${LOCAL ? ' · 📱 شغال على الموبايل لوحده' : ''}</div>
     ${!LOCAL ? `<div class="sm">${US[u.status] || ''} ${u.latest ? '· آخر نسخة ' + esc(u.latest) : ''} ${u.error ? '· ' + esc(u.error) : ''}</div>${isAdmin() ? `<button class="btn sm" style="margin-top:8px" onclick="act('update',{}).then(r=>{toast(r?US[r.status]||'':'');setTimeout(()=>location.reload(),r&&r.status==='restarting'?6000:800)})">🔄 شيّك على تحديث</button>` : ''}` : ''}

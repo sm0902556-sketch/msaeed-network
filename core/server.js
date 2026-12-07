@@ -865,7 +865,7 @@ function summary() {
 app.get('/api/state', auth(), (req, res) => res.json({
   ok: true, version: VERSION, network: db.settings.networkName, lastTick, intervalSec: db.settings.intervalSec,
   devices: Object.values(db.devices).map(pubDevice), sites: db.sites, summary: summary(),
-  unread: db.inbox.filter(i => !i.read).length, queuePending: db.queue.filter(q => q.status === 'pending').length,
+  unread: db.inbox.filter(i => !i.read).length, lastAlertAt: db.inbox[0]?.at || 0, critUnread: db.inbox.filter(i => !i.read && i.lvl === 'crit').length, queuePending: db.queue.filter(q => q.status === 'pending').length,
   families: FAMILIES, roles: ROLES, actions: Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, v])), discovery: { running: disc.running, done: disc.done, total: disc.total },
   update: upd, jobsRunning: jobs.filter(j => j.running).length, user: { name: req.user.name, role: req.user.role },
 }));

@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private SharedPreferences prefs;
     private Native nat;
+    private Alerts alerts;
     private ValueCallback<Uri[]> fileCb;
 
     @Override
@@ -53,6 +54,9 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         prefs = getSharedPreferences("msc", Context.MODE_PRIVATE);
         nat = new Native(this);
+        alerts = new Alerts(this);
+        // إذن الإشعارات (أندرويد 13 وطالع)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 5);
         web = new WebView(this);
         web.setBackgroundColor(0xFF0B0F17);
         setContentView(web);
@@ -98,7 +102,7 @@ public class MainActivity extends Activity {
         new Thread(this::checkAppUpdate).start();
     }
 
-    static final String APP_VERSION = "1.0.0";
+    static final String APP_VERSION = "1.1.0";
     static int verNum(String v) { int n = 0; for (String p : v.replaceAll("[^0-9.]", "").split("\\.")) { try { n = n * 1000 + Integer.parseInt(p); } catch (Exception e) { n *= 1000; } } return n; }
 
     private void checkAppUpdate() {
@@ -187,6 +191,14 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void rosAsync(final String id, final String host, final int port, final String user, final String pass, final String cmds, final int to) {
             nat.pool.submit(() -> { try { cb(id, true, nat.ros(host, port, user, pass, cmds, to)); } catch (Exception e) { cb(id, false, String.valueOf(e.getMessage())); } });
+        }
+        /* ---- الإشعارات الصوتية ---- */
+        @JavascriptInterface public void notify(String title, String body, String lvl) { alerts.notify(title, body, lvl); }
+        @JavascriptInterface public void speak(String text) { alerts.speak(text); }
+        @JavascriptInterface public void alarm() { alerts.alarm(); }
+        @JavascriptInterface public void keepAlive(boolean on) {
+            Intent i = new Intent(MainActivity.this, KeepAlive.class);
+            try { if (on) startForegroundService(i); else stopService(i); } catch (Exception e) { }
         }
         @JavascriptInterface public String saveFile(String name, String text) { return nat.saveDownload(name, text); }
 
