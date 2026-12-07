@@ -1,9 +1,9 @@
 {
- "version": "1.2.0",
- "notes": "كشف اللوب بالتفصيل: البورت، السبب، وقفل البورت أو تشغيل STP من البرنامج",
+ "version": "1.2.1",
+ "notes": "كشف اللوب بالتفصيل + التحديث بقى أسرع ومن غير كاش",
  "files": {
-  "server.js": "cf3d787a588093b5861ff495a8e490e6ab154ef7707636925401b9472da203c9",
-  "package.json": "1ba1eb45a3e0bd3d0dfb9acee169dea9c1d90934f5183ce4371a8ad3517a75b5",
+  "server.js": "a84aa531452b057561509dfbb3f87b641f18817cd932c33f06594508b3d4c02e",
+  "package.json": "364fcb1d70e4b5bd74348691f07415ca6ef5e7165556e64671e9382131183388",
   "public/index.html": "75d964f0b64d11d18c6cb46aa730cc462222acf40e66405accfb9b932afe0c78",
   "public/manifest.json": "fe6d65d4d312dbc5746fbe81ca0feda04fef07f305147041ced1cee2c658c568",
   "public/icon.svg": "b81a574ab35a2ee970a12b73468c440f1edea1cb6b4d1469dc8e2b723d805195"

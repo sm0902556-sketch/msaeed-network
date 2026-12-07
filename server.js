@@ -17,7 +17,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { Client } = require('ssh2');
 
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -945,7 +945,16 @@ async function checkUpdate(apply = true) {
   if (process.env.NO_UPDATE === '1') return upd;
   try {
     upd.status = 'checking';
-    const r = await fetch(UPDATE_BASE + 'version.json?t=' + Date.now(), { signal: AbortSignal.timeout(15000) });
+    // ناخد آخر commit علشان ننزّل من نسخة ثابتة (من غير كاش قديم)
+    let base = UPDATE_BASE;
+    try {
+      const m = UPDATE_BASE.match(/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\//);
+      if (m) {
+        const c = await fetch(`https://api.github.com/repos/${m[1]}/${m[2]}/commits/${m[3]}`, { headers: { Accept: 'application/vnd.github.sha', 'User-Agent': 'msaeed-network' }, signal: AbortSignal.timeout(15000) });
+        if (c.ok) { const sha = (await c.text()).trim(); if (/^[0-9a-f]{40}$/.test(sha)) base = UPDATE_BASE.replace(`/${m[3]}/`, `/${sha}/`); }
+      }
+    } catch {}
+    const r = await fetch(base + 'version.json?t=' + Date.now(), { signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const v = await r.json(); upd.latest = v.version; upd.notes = v.notes || ''; upd.checkedAt = Date.now(); upd.error = null;
     if (verNum(v.version) <= verNum(VERSION)) { upd.status = 'uptodate'; return upd; }
@@ -954,7 +963,7 @@ async function checkUpdate(apply = true) {
     const got = [];
     for (const [file, hash] of Object.entries(v.files || {})) {
       if (file.includes('..') || path.isAbsolute(file) || file.startsWith('data')) throw new Error('ملف مش مسموح: ' + file);
-      const fr = await fetch(UPDATE_BASE + file + '?v=' + v.version, { signal: AbortSignal.timeout(60000) });
+      const fr = await fetch(base + file + '?v=' + v.version, { signal: AbortSignal.timeout(60000) });
       if (!fr.ok) throw new Error(`${file}: HTTP ${fr.status}`);
       const buf = Buffer.from(await fr.arrayBuffer());
       if (crypto.createHash('sha256').update(buf).digest('hex') !== hash) throw new Error('الملف اتغير في السكة: ' + file);
