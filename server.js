@@ -17,7 +17,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { Client } = require('ssh2');
 
-const VERSION = '1.3.3';
+const VERSION = '1.3.4';
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -842,10 +842,10 @@ function dailyReport() {
   const off = devs.filter(d => !d.online);
   return [`<b>📊 تقرير الصبح — ${db.settings.networkName}</b>`,
     `الأجهزة: ${devs.length - off.length}/${devs.length} شغال — العملاء دلوقتي: ${devs.reduce((a, d) => a + (d.clients || 0), 0)}`,
-    off.length ? `🔴 واقع دلوقتي: ${off.slice(0, 10).map(label).join('، ')}` : '✅ مفيش جهاز واقع دلوقتي',
+    off.length ? `🔴 واقع دلوقتي (${off.length}):\n• ${off.slice(0, 15).map(d => `${label(d)} (${d.ip})`).join('\n• ')}${off.length > 15 ? `\n… و ${off.length - 15} كمان` : ''}` : '✅ مفيش جهاز واقع دلوقتي',
     `آخر 24 ساعة: ${downs.length} وقعة، ${reboots} ريستارت`,
-    weak.length ? `📶 أضعف إشارات ربط:\n${weak.map(d => `• ${label(d)}: ${d.linkSignal} dBm`).join('\n')}` : '',
-    busy.length ? `👥 أكتر أكسسات عليها ضغط:\n${busy.map(d => `• ${label(d)}: ${d.clients || 0} عميل`).join('\n')}` : '',
+    weak.length ? `📶 أضعف إشارات ربط:\n${weak.map(d => `• ${label(d)} (${d.ip}): ${d.linkSignal} dBm`).join('\n')}` : '',
+    busy.length ? `👥 أكتر أكسسات عليها ضغط:\n${busy.map(d => `• ${label(d)} (${d.ip}): ${d.clients || 0} عميل`).join('\n')}` : '',
     `🧲 عملاء معلّقين دلوقتي: ${db.stuck.length}`,
     `<i>M saeed Network — المبرمج محمد سعيد</i>`].filter(Boolean).join('\n');
 }
