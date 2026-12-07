@@ -17,7 +17,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { Client } = require('ssh2');
 
-const VERSION = '1.2.1';
+const VERSION = '1.2.2';
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -637,10 +637,11 @@ function computeStuck() {
   for (const [mac, arr] of Object.entries(seen)) {
     if (arr.length > 1) { // نفس العميل ظاهر على أكتر من أكسس → اللي مش بيستخدمه معلّق
       arr.sort((a, b) => (a.inactiveMs ?? 1e9) - (b.inactiveMs ?? 1e9));
-      for (const x of arr.slice(1)) list.push({ mac, ...x, reason: 'dup', reasonAr: `ظاهر على ${arr.length} أكسس في نفس الوقت`, activeOn: arr[0].apId });
+      const seenOn = arr.map((x, i) => ({ apId: x.apId, name: label(db.devices[x.apId]), ip: db.devices[x.apId]?.ip, ifname: x.ifname, band: x.band, ssid: x.ssid, signal: x.signal, inactiveMs: x.inactiveMs, connected: x.connected, tx: x.tx, rx: x.rx, active: i === 0 }));
+      for (const x of arr.slice(1)) list.push({ mac, ...x, reason: 'dup', reasonAr: `ظاهر على ${arr.length} أكسس في نفس الوقت`, activeOn: arr[0].apId, seenOn });
     } else {
       const x = arr[0];
-      if (x.inactiveMs != null && x.inactiveMs > S.idleSec * 1000) list.push({ mac, ...x, reason: 'idle', reasonAr: `مفيش أي داتا من ${fmtDur(x.inactiveMs / 1000)}` });
+      if (x.inactiveMs != null && x.inactiveMs > S.idleSec * 1000) list.push({ mac, ...x, reason: 'idle', reasonAr: `مفيش أي داتا من ${fmtDur(x.inactiveMs / 1000)}`, seenOn: [{ apId: x.apId, name: label(db.devices[x.apId]), ip: db.devices[x.apId]?.ip, ifname: x.ifname, band: x.band, ssid: x.ssid, signal: x.signal, inactiveMs: x.inactiveMs, connected: x.connected, tx: x.tx, rx: x.rx, active: false }] });
     }
   }
   db.stuck = list;
