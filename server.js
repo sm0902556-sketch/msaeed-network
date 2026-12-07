@@ -1097,7 +1097,7 @@ async function boardScan(id) {
   for (const l of sec('CELLS').split('\n').filter(Boolean)) {
     const [p, lab, v] = l.split('|'); if (!/factory|art/i.test(lab || '') || !v || v.length < 16) continue;
     const off = parseInt(v.slice(0, 8), 16), len = parseInt(v.slice(8, 16), 16);
-    if (/eeprom/i.test(p)) cells.set(off + 4, { kind: 'wifi', why: 'eeprom ' + off.toString(16) });
+    if (/eeprom/i.test(p)) { if (!cells.has(off + 4)) cells.set(off + 4, { kind: 'wifi', why: 'eeprom ' + off.toString(16) }); }
     else if (len === 6) cells.set(off, { kind: 'eth', why: 'DT ' + off.toString(16) });
   }
   for (const l of sec('PROPS').split('\n').filter(Boolean)) {
