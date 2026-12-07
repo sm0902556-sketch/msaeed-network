@@ -473,6 +473,7 @@ async function openDev(id){
      <button class="btn sm" onclick="go('tools');setTimeout(()=>{termPick('${esc(id)}')},50)">ترمينال</button>
      <button class="btn sm" onclick="doRestart('${esc(id)}','wifi')">ريستارت وايرلس</button>
      <button class="btn sm d" onclick="doRestart('${esc(id)}','reboot')">ريستارت الجهاز</button>
+     ${d.os==='OpenWrt'&&d.online?`<button class="btn sm" onclick="newMacOne('${esc(id)}','${esc(lbl(d))}')">ظبّط الماك</button>`:''}
    </div>
    <div class="card" style="margin-bottom:12px"><div class="kv">
      <span>IP</span><b class="ltr">${esc(d.ip)}</b><span>MAC</span><b class="ltr">${esc(d.mac||'—')}</b>
@@ -732,8 +733,8 @@ const MAC_WARN = 'الجهاز هياخد ماك جديد على كل الكرو
 async function newMacOne(id, name){
   if(!await ask(`ماك جديد لـ ${name}؟\n\n${MAC_WARN}`)) return;
   const r = await api('protect/newmac',{id});
-  toast(r.ok?`تم ✅ الماك الجديد ${r.mac} — الجهاز بيعمل ريستارت، والبرنامج هيعمل فحص جديد لوحده بعد دقيقتين وهيشيله من القائمة`:('مش هينفع: '+r.error), r.ok?9000:7000);
-  R.protect();
+  toast(r.ok?`تم ✅ الماك الجديد ${r.mac} — الجهاز بيعمل ريستارت، والبرنامج هيعمل فحص جديد لوحده بعد دقيقتين`:('مش هينفع: '+r.error), r.ok?9000:7000);
+  closeOv(); if(PAGE==='protect') R.protect();
 }
 
 function loopCard(l){
