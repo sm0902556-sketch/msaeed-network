@@ -117,6 +117,8 @@ function normalizeDb(x) {
 function loadDb() {
   try { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch { db = freshDb(); }
   db = normalizeDb(db);
+  // أول تشغيل: حساب جاهز admin / admin (يتغير من الإعدادات ← الحسابات)
+  if (!db.users.length) db.users.push({ id: crypto.randomBytes(6).toString('hex'), username: 'admin', name: 'M saeed', role: 'admin', pass: hashPass('admin'), createdAt: Date.now() });
 }
 let saveTimer = null;
 function saveNow() { clearTimeout(saveTimer); saveTimer = null; fs.writeFileSync(DB_FILE + '.tmp', JSON.stringify(db)); fs.renameSync(DB_FILE + '.tmp', DB_FILE); }
@@ -1254,7 +1256,8 @@ function newSession(res, u) {
   for (const [k, v] of Object.entries(db.sessions)) if (v.exp < Date.now()) delete db.sessions[k];
   saveDb(); res.setHeader('Set-Cookie', `msc_s=${tok}; HttpOnly; Path=/; Max-Age=${30 * 86400}; SameSite=Lax`);
 }
-app.get('/api/hello', (req, res) => res.json({ ok: true, app: APP, version: VERSION, needsAdmin: !db.users.length, credit: CREDIT, wa: '201123840671' }));
+const defaultCreds = () => db.users.some(u => u.username === 'admin' && !u.disabled && checkPass('admin', u.pass));
+app.get('/api/hello', (req, res) => res.json({ ok: true, app: APP, version: VERSION, needsAdmin: !db.users.length, defaultLogin: defaultCreds(), credit: CREDIT, wa: '201123840671' }));
 // أول تشغيل: الأدمن بيتعمل من المتصفح
 app.post('/api/setup', (req, res) => {
   if (db.users.length) return res.status(400).json({ ok: false, error: 'الأدمن متعمل بالفعل' });
@@ -1273,7 +1276,7 @@ app.post('/api/login', (req, res) => {
   tries.delete(ip); newSession(res, u); res.json({ ok: true });
 });
 app.post('/api/logout', (req, res) => { delete db.sessions[getTok(req)]; saveDb(); res.setHeader('Set-Cookie', 'msc_s=; Path=/; Max-Age=0'); res.json({ ok: true }); });
-app.get('/api/me', auth(), (req, res) => res.json({ ok: true, user: { id: req.user.id, username: req.user.username, name: req.user.name, role: req.user.role } }));
+app.get('/api/me', auth(), (req, res) => res.json({ ok: true, user: { id: req.user.id, username: req.user.username, name: req.user.name, role: req.user.role, defaultPass: req.user.username === 'admin' && checkPass('admin', req.user.pass) } }));
 app.post('/api/me/password', auth(), (req, res) => {
   if (!checkPass(req.body.old || '', req.user.pass)) return res.json({ ok: false, error: 'كلمة السر القديمة غلط' });
   const p = String(req.body.password || ''); if (p.length < 6) return res.json({ ok: false, error: 'كلمة السر قصيرة' });

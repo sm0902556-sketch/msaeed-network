@@ -126,6 +126,7 @@ const toggleTheme = () => { setTheme(document.documentElement.classList.contains
 async function boot() {
   let h; try { h = await api('hello'); } catch { $('#root').innerHTML = `<div class="login"><div class="card"><h3>مش قادر يوصل للبرنامج</h3><button class="btn p" onclick="boot()">حاول تاني</button></div></div>`; return; }
   if (h.needsAdmin) return showSetup(h);
+  window._defLogin = !!h.defaultLogin;
   try { const m = await api('me'); if (m.ok) { ME = m.user; return start(); } } catch {}
 }
 const credit = () => `<div class="credit">M saeed Core ${esc(ST?.version || '')} — M saeed<br><a href="https://wa.me/201123840671" target="_blank">واتساب 01123840671</a>${window.MSC ? `<br><a style="cursor:pointer" onclick="MSC.changeServer()">${LOCAL ? 'تغيير طريقة التشغيل' : 'تغيير عنوان الكمبيوتر'}</a>` : ''}</div>`;
@@ -142,7 +143,7 @@ async function doSetup() { const r = await act('setup', { networkName: $('#nn').
 function showLogin() {
   $('#root').innerHTML = `<div class="login"><div class="card">${loginHead('نظام مراقبة الشبكة وتشغيل الأجهزة')}
   <label class="f">اسم المستخدم</label><input id="un" style="direction:ltr" autocomplete="username">
-  <label class="f">كلمة السر</label><input id="pw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+  <label class="f">كلمة السر</label><input id="pw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">${window._defLogin ? '<div class="sm muted" style="margin-top:8px">أول دخول: اسم المستخدم <b class="ltr">admin</b> وكلمة السر <b class="ltr">admin</b></div>' : ''}
   <button class="btn p" style="width:100%;margin-top:14px" onclick="doLogin()">دخول</button></div>${credit()}</div>`;
 }
 async function doLogin() { const r = await act('login', { username: $('#un').value, password: $('#pw').value }); if (r) boot(); }
@@ -209,6 +210,7 @@ async function pHome(el) {
   const downs = ST.devices.filter(d => d.state === 'down' && !d.paused);
   el.innerHTML = head(`أهلًا ${esc(ME.name || '')}`, `<span class="muted sm hm">آخر فحص ${ago(ST.lastTick)}</span>`) +
   `<div class="grid g6" style="margin-bottom:14px">${card(S.total, 'كل الأجهزة', '', '')}${card(S.up, 'شغال', 't-up', 'up')}${card(S.down, 'واقع فعلًا', 't-down', 'down')}${card(S.affected, 'متأثر بسبب اللي قبله', 't-affected', 'affected')}${card(S.unknown, 'مش معروف', 't-unknown', 'unknown')}<div class="stat"><div class="n">${S.avgRtt ?? '—'}<span class="sm muted"> ms</span></div><div class="l">متوسط الاستجابة</div></div></div>
+  ${ME.defaultPass && isAdmin() ? `<div class="card" style="border-color:var(--aff)">🔑 انت داخل بكلمة السر الافتراضية <b class="ltr">admin</b>. لو حد تاني هيستخدم البرنامج، اعمله حساب لوحده وغيّر كلمة السر دي من <a style="cursor:pointer" onclick="STAB='users';go('settings')">الإعدادات ← الحسابات</a>.</div>` : ''}
   <div class="grid g6" style="margin-bottom:14px">${[['apcheck', '🩺', 'أكسسات فيها مشكلة', ST.apProblems], ['stuck', '🧲', 'عملاء معلّقين', ST.stuckCount], ['loop', '🔁', 'لوب', ST.loopCount], ['dupmac', '🧬', 'ماكات مكررة', ST.dupCount], ['detected', '📡', 'أجهزة جديدة ظهرت', ST.detectedNew]].map(([k, ic, l, n]) => `<div class="stat" onclick="go('${k}')"><div class="n ${n ? 't-affected' : 't-up'}" style="font-size:22px">${ic} ${n || 0}</div><div class="l">${l}</div></div>`).join('')}</div>
   <div class="card"><div class="row"><h3 class="sp" style="margin:0">📈 الأجهزة الشغالة والواقعة</h3><div class="tabs" style="margin:0">${[[24, 'يوم'], [72, '3 أيام'], [168, 'أسبوع']].map(([h, t]) => `<button class="${(window._sh || 24) === h ? 'on' : ''}" onclick="window._sh=${h};renderPage()">${t}</button>`).join('')}</div></div><canvas id="hChart" style="width:100%;height:170px;display:block;margin-top:10px"></canvas><div class="row xs muted" style="margin-top:6px"><span><span class="dot s-up"></span> شغال</span><span><span class="dot s-down"></span> واقع</span><span><span class="dot s-affected"></span> متأثر</span></div></div>
   <div class="grid g2"><div class="card"><h3>🔴 الأجهزة الواقعة (السبب)</h3><div class="list">${downs.map(d => { const aff = ST.devices.filter(x => x.rootCause === d.id).length; return `<div class="it" onclick="devModal('${d.id}')"><span class="dot s-down"></span><div class="sp"><b>${esc(dname(d))}</b> <span class="ltr muted sm">${d.ip}</span><div class="xs muted">${esc(site(d.siteId))} ${aff ? `· <span class="t-affected">متأثر بسببه ${aff} جهاز</span>` : ''}</div></div><span class="xs muted">${ago(d.since)}</span></div>`; }).join('') || '<div class="muted">كل حاجة تمام ✅</div>'}</div></div>
