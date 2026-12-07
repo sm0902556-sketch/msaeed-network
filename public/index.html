@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>M saeed Network</title>
+<meta name="theme-color" content="#0a0d14">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--r:14px;--gap:14px}
+[data-theme=dark]{--bg:#0a0d14;--bg2:#0f1420;--card:#141a28;--card2:#1a2233;--line:#252f45;--tx:#e8ecf4;--mut:#8a96ad;--acc:#f5b301;--acc2:#ffcf4d;--acct:#1a1300;--ok:#22c55e;--warn:#f59e0b;--crit:#ef4444;--info:#38bdf8;--shadow:0 8px 30px rgba(0,0,0,.35)}
+[data-theme=light]{--bg:#f3f5f9;--bg2:#e9edf4;--card:#ffffff;--card2:#f6f8fc;--line:#dfe5ef;--tx:#151b28;--mut:#5f6b82;--acc:#b97800;--acc2:#d99000;--acct:#fff;--ok:#16a34a;--warn:#d97706;--crit:#dc2626;--info:#0284c7;--shadow:0 6px 24px rgba(20,30,60,.08)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:Cairo,system-ui,Segoe UI,Tahoma,sans-serif;font-size:14px}
+a{color:var(--acc)}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+/* ===== layout ===== */
+.shell{display:flex;min-height:100vh}
+.side{width:236px;background:var(--bg2);border-left:1px solid var(--line);position:sticky;top:0;height:100vh;overflow:auto;padding:16px 10px;flex-shrink:0}
+.brand{display:flex;gap:10px;align-items:center;padding:4px 8px 16px}
+.logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;color:#1a1300;font-weight:800;font-size:16px;box-shadow:0 4px 18px color-mix(in srgb,var(--acc) 40%,transparent)}
+.brand b{font-size:16px;letter-spacing:.3px;direction:ltr}
+.brand small{display:block;color:var(--mut);font-size:11px}
+.nav a{display:flex;align-items:center;gap:10px;padding:9px 12px;margin:2px 0;border-radius:10px;color:var(--mut);text-decoration:none;cursor:pointer;font-weight:600}
+.nav a:hover{background:var(--card)}
+.nav a.on{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+.nav a .bd{margin-inline-start:auto;background:var(--crit);color:#fff;border-radius:20px;padding:0 7px;font-size:11px}
+.nav .sep{color:var(--mut);font-size:11px;padding:12px 12px 4px;opacity:.7}
+.ico{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.main{flex:1;min-width:0;overflow-x:hidden;padding:18px 22px 90px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.top h1{font-size:20px;margin:0}
+.top .sp{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:30px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--mut)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
+.dot.off{background:var(--crit)} .dot.warn{background:var(--warn)}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:var(--acc)}
+.btn.p{background:var(--acc);color:var(--acct);border-color:var(--acc)}
+.btn.d{color:var(--crit);border-color:color-mix(in srgb,var(--crit) 40%,var(--line))}
+.btn.sm{padding:4px 10px;font-size:12px;border-radius:8px}
+.btn:disabled{opacity:.5;cursor:default}
+/* ===== cards ===== */
+.grid{display:grid;gap:var(--gap)}
+.g4{grid-template-columns:repeat(4,1fr)} .g3{grid-template-columns:repeat(3,1fr)} .g2{grid-template-columns:repeat(2,1fr)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:var(--shadow);min-width:0}
+.card h3{margin:0 0 12px;font-size:15px;display:flex;align-items:center;gap:8px}
+.card h3 .sp{flex:1}
+.kpi .v{font-size:30px;font-weight:800;line-height:1.1}
+.kpi .l{color:var(--mut);font-size:12px;font-weight:600}
+.kpi .s{color:var(--mut);font-size:12px;margin-top:4px}
+.kpi{position:relative;overflow:hidden}
+.kpi:after{content:"";position:absolute;inset-inline-end:-30px;top:-30px;width:90px;height:90px;border-radius:50%;background:var(--k,var(--acc));opacity:.09}
+.bar{height:8px;background:var(--card2);border-radius:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:8px}
+.muted{color:var(--mut)} .ok{color:var(--ok)} .warn{color:var(--warn)} .crit{color:var(--crit)} .info{color:var(--info)}
+.tag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11px;font-weight:700;background:var(--card2);border:1px solid var(--line)}
+.tag.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);border-color:transparent}
+.tag.crit{background:color-mix(in srgb,var(--crit) 15%,transparent);border-color:transparent}
+.tag.warn{background:color-mix(in srgb,var(--warn) 15%,transparent);border-color:transparent}
+.tag.info{background:color-mix(in srgb,var(--info) 15%,transparent);border-color:transparent}
+.tag.acc{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc);border-color:transparent}
+/* ===== table ===== */
+.tw{overflow:auto;border-radius:var(--r);border:1px solid var(--line);background:var(--card)}
+table{width:100%;border-collapse:collapse;min-width:640px}
+th,td{padding:10px 12px;text-align:start;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--mut);background:var(--card2);position:sticky;top:0}
+tr:hover td{background:color-mix(in srgb,var(--acc) 4%,transparent)}
+tr.click{cursor:pointer}
+td .sub{color:var(--mut);font-size:11px;direction:ltr;text-align:right}
+.ltr{direction:ltr;unicode-bidi:embed}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.filters .btn.on{border-color:var(--acc);color:var(--acc)}
+input.in,select.in,textarea.in{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;width:100%;outline:none}
+input.in.ltr{text-align:right}
+input.in:focus,select.in:focus,textarea.in:focus{border-color:var(--acc)}
+textarea.in{min-height:90px;direction:ltr;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+label.f{display:block;margin-bottom:10px}
+label.f span{display:block;font-size:12px;color:var(--mut);margin-bottom:4px;font-weight:600}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row>*{flex:1;min-width:120px}
+.row>.btn{flex:0 0 auto;min-width:0}
+.row>.tag,.row>b,.row>span[style*="flex:0"]{flex:0 0 auto;min-width:0}
+.sw{display:flex;align-items:center;gap:10px;cursor:pointer;margin:8px 0}
+.sw input{display:none}
+.sw i{width:40px;height:22px;border-radius:20px;background:var(--card2);border:1px solid var(--line);position:relative;flex-shrink:0;transition:.2s}
+.sw i:after{content:"";position:absolute;top:2px;right:2px;width:16px;height:16px;border-radius:50%;background:var(--mut);transition:.2s}
+.sw input:checked+i{background:var(--acc);border-color:var(--acc)}
+.sw input:checked+i:after{right:20px;background:#fff}
+pre.term{background:#05070b;color:#c7f9cc;border-radius:12px;padding:12px;min-height:220px;max-height:460px;overflow:auto;direction:ltr;text-align:left;font-size:12px;margin:0;white-space:pre-wrap;word-break:break-all;border:1px solid var(--line)}
+.empty{text-align:center;padding:36px 10px;color:var(--mut)}
+.empty .big{font-size:42px;margin-bottom:6px}
+/* ===== alerts ===== */
+.al{display:flex;gap:12px;padding:12px;border-radius:12px;background:var(--card2);margin-bottom:8px;border-inline-start:4px solid var(--info);align-items:flex-start}
+.al.crit{border-color:var(--crit)} .al.warn{border-color:var(--warn)} .al.ok{border-color:var(--ok)}
+.al.ack{opacity:.55}
+.al b{display:block}
+.al .t{color:var(--mut);font-size:11px}
+.al pre{margin:4px 0 0;font-family:inherit;white-space:pre-wrap;color:var(--mut);font-size:12px}
+/* ===== tree ===== */
+#treeWrap{position:relative;overflow:auto;height:calc(100vh - 210px);min-height:420px;border-radius:var(--r);border:1px solid var(--line);background:radial-gradient(circle at 1px 1px,var(--line) 1px,transparent 0) 0 0/22px 22px,var(--card)}
+#treeSvg{display:block;direction:ltr}
+.node rect{fill:var(--card2);stroke:var(--line);stroke-width:1.5;rx:12}
+.node.on rect{stroke:color-mix(in srgb,var(--ok) 60%,var(--line))}
+.node.off rect{stroke:var(--crit);fill:color-mix(in srgb,var(--crit) 10%,var(--card2))}
+.node.bad rect{stroke:var(--warn)}
+.node.root rect{fill:color-mix(in srgb,var(--acc) 18%,var(--card2));stroke:var(--acc)}
+.node text{fill:var(--tx);font-size:12px;font-family:Cairo,sans-serif}
+.node text.s{fill:var(--mut);font-size:10.5px}
+.node{cursor:pointer}
+.edge{fill:none;stroke-width:2}
+.edge.lan{stroke:var(--mut);opacity:.6}
+.edge.w5{stroke:var(--info);stroke-dasharray:6 4}
+.edge.w24{stroke:var(--acc);stroke-dasharray:6 4}
+.edge.off{stroke:var(--crit);opacity:.8}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-bottom:10px}
+.legend i{display:inline-block;width:22px;height:0;border-top:2px solid;vertical-align:middle;margin-inline-end:4px}
+/* ===== drawer / modal ===== */
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:50;display:flex;justify-content:flex-start}
+.drawer{width:min(520px,100%);height:100%;background:var(--bg2);border-inline-end:1px solid var(--line);overflow:auto;padding:18px;animation:sl .2s}
+@keyframes sl{from{transform:translateX(40px);opacity:0}}
+.modal{margin:auto;width:min(480px,94%);background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:20px;max-height:90vh;overflow:auto}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px}
+.kv span{color:var(--mut)}
+canvas.spark{width:100%;height:90px;display:block}
+.toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-inline-start:4px solid var(--acc);padding:10px 16px;border-radius:12px;z-index:99;box-shadow:var(--shadow);font-weight:600;max-width:92%}
+/* ===== login ===== */
+.login{min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(800px 400px at 50% -10%,color-mix(in srgb,var(--acc) 18%,transparent),transparent),var(--bg)}
+.login .box{width:min(380px,100%);background:var(--card);border:1px solid var(--line);border-radius:20px;padding:26px;box-shadow:var(--shadow)}
+.login .logo{width:58px;height:58px;font-size:22px;margin:0 auto 10px}
+.login h2{text-align:center;margin:0;direction:ltr}
+.login p{text-align:center;color:var(--mut);margin:4px 0 18px}
+.credit{text-align:center;color:var(--mut);font-size:12px;margin-top:16px}
+.credit a{text-decoration:none;font-weight:700}
+/* ===== mobile ===== */
+.bnav{display:none}
+@media (max-width:900px){
+ .side{display:none}
+ .main{padding:14px 12px 96px}
+ .g4{grid-template-columns:repeat(2,1fr)} .g3,.g2{grid-template-columns:1fr}
+ .bnav{display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--bg2);border-top:1px solid var(--line);z-index:40;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+ .bnav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--mut);text-decoration:none;padding:4px;border-radius:10px;cursor:pointer;position:relative}
+ .bnav a.on{color:var(--acc)}
+ .bnav a .bd{position:absolute;top:0;left:22%;background:var(--crit);color:#fff;border-radius:20px;padding:0 5px;font-size:10px}
+ .kpi .v{font-size:24px}
+ .top h1{font-size:17px}
+ #treeWrap{height:calc(100vh - 230px)}
+}
+.more{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.more a{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 6px;text-align:center;color:var(--tx);text-decoration:none;font-weight:600;font-size:12px;cursor:pointer}
+.more a .ico{width:24px;height:24px;color:var(--acc);display:block;margin:0 auto 6px}
+.demo{background:color-mix(in srgb,var(--info) 14%,transparent);color:var(--info);padding:6px 12px;border-radius:10px;font-size:12px;font-weight:700}
+.lock{max-width:520px;margin:60px auto;text-align:center}
+.code{font-family:ui-monospace,Consolas,monospace;font-size:22px;letter-spacing:2px;background:var(--card2);border:1px dashed var(--acc);border-radius:12px;padding:10px;margin:12px 0;direction:ltr;user-select:all}
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<div id="loginView" class="login hidden">
+  <form class="box" onsubmit="doLogin(event)">
+    <div class="logo">MS</div>
+    <h2>M saeed Network</h2>
+    <p>لوحة مراقبة وإدارة الشبكة</p>
+    <label class="f"><span>اسم المستخدم</span><input class="in" id="lu" autocomplete="username" required></label>
+    <label class="f"><span>كلمة المرور</span><input class="in" id="lp" type="password" autocomplete="current-password" required></label>
+    <div id="lerr" class="crit hidden" style="margin-bottom:10px"></div>
+    <button class="btn p" style="width:100%;justify-content:center;padding:11px">دخول</button>
+    <div class="credit">برمجة <b>المبرمج محمد سعيد</b> — <a href="https://wa.me/201123840671" target="_blank">واتساب 01123840671</a></div>
+  </form>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="appView" class="shell hidden">
+  <aside class="side">
+    <div class="brand"><div class="logo">MS</div><div><b>M saeed Network</b><small id="netName">—</small></div></div>
+    <nav class="nav" id="sideNav"></nav>
+    <div class="credit" style="margin-top:18px">المبرمج محمد سعيد<br><a href="https://wa.me/201123840671" target="_blank">01123840671</a></div>
+  </aside>
+  <main class="main">
+    <div class="top">
+      <h1 id="pageTitle">الرئيسية</h1>
+      <span id="demoTag" class="demo hidden">نسخة عرض ببيانات تجريبية</span>
+      <span class="sp"></span>
+      <span class="chip" id="scanChip"><span class="dot"></span><span id="scanTxt">—</span></span>
+      <button class="btn sm" onclick="scanNow()" title="فحص الآن"><svg class="ico"><use href="#i-refresh"/></svg><span>فحص الآن</span></button>
+      <button class="btn sm" onclick="toggleTheme()" title="غامق / فاتح"><svg class="ico"><use href="#i-theme"/></svg></button>
+    </div>
+    <div id="page"></div>
+  </main>
+  <nav class="bnav" id="bottomNav"></nav>
+</div>
+
+<div id="lockView" class="hidden"></div>
+<div id="ovl"></div>
+<div id="askBox"></div>
+
+<!-- ============ ICONS ============ -->
+<svg width="0" height="0" style="position:absolute">
+ <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></symbol>
+ <symbol id="i-dev" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M8 13l-2-7M16 13l2-7M12 9a3 3 0 0 1 0 0"/></symbol>
+ <symbol id="i-tree" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v4M5 17v-3h14v3"/></symbol>
+ <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></symbol>
+ <symbol id="i-rf" viewBox="0 0 24 24"><path d="M2 12h3l3-8 4 16 4-12 2 4h4"/></symbol>
+ <symbol id="i-stuck" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/><path d="M18 3l3 3M21 3l-3 3"/></symbol>
+ <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M5.6 6.6a9 9 0 1 0 12.8 0"/></symbol>
+ <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+ <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></symbol>
+ <symbol id="i-wand" viewBox="0 0 24 24"><path d="M15 4V2M15 10V8M11 6h2M17 6h2M3 21l12-12"/></symbol>
+ <symbol id="i-term" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l3 3-3 3M12 15h5"/></symbol>
+ <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c.7-3.5 3.5-5 7-5s6.3 1.5 7 5"/><path d="M16 4a3.5 3.5 0 0 1 0 7M22 20c-.4-2.3-1.7-3.8-3.5-4.5"/></symbol>
+ <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1A2 2 0 1 1 4.3 17l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1A2 2 0 1 1 7 4.3l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1A2 2 0 1 1 19.7 7l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+ <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></symbol>
+ <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+ <symbol id="i-theme" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+</svg>
+
+<script>
+/* =====================================================================
+   M saeed Network — الواجهة
+   المبرمج محمد سعيد — واتساب 01123840671
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let DEMO = false, ST = null, ME = null, LIC = null, PAGE = 'home', pollT = null;
+
+const PAGES = [
+  {id:'home', t:'الرئيسية', i:'home'},
+  {id:'devices', t:'الأجهزة', i:'dev'},
+  {id:'tree', t:'الشجرة والخريطة', i:'tree'},
+  {id:'alerts', t:'التنبيهات', i:'bell', badge:()=>ST?.stats.alerts},
+  {id:'rf', t:'الترددات والإشارة', i:'rf'},
+  {sep:'أدوات ذكية'},
+  {id:'stuck', t:'العميل المعلّق', i:'stuck', badge:()=>ST?.stats.stuck},
+  {id:'restart', t:'الريستارت الذكي', i:'power'},
+  {id:'protect', t:'اللوب والـ DHCP', i:'shield'},
+  {id:'telegram', t:'تليجرام والتقرير', i:'send'},
+  {id:'program', t:'برمجة الأكسس', i:'wand'},
+  {id:'tools', t:'الترمينال والأوامر', i:'term'},
+  {sep:'الإدارة'},
+  {id:'subs', t:'الاشتراكات', i:'users', owner:true},
+  {id:'settings', t:'الإعدادات', i:'gear'},
+];
+const BOTTOM = ['home','devices','tree','alerts','more'];
+
+/* ============ API ============ */
+async function api(path, body){
+  if(DEMO) return mockApi(path, body);
+  const r = await fetch('/api/' + path, body !== undefined ? {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body)} : {});
+  let j; try{ j = await r.json(); }catch{ j = {ok:false, error:'HTTP ' + r.status}; }
+  if(r.status === 401){ showLogin(); throw new Error('login'); }
+  if(r.status === 402){ LIC = j.license; showLock(j.installId); throw new Error('license'); }
+  return j;
+}
+function ask(msg, withInput){
+  return new Promise(res => {
+    const b = $('#askBox');
+    b.innerHTML = `<div class="ov" style="z-index:80"><div class="modal"><div style="white-space:pre-wrap;margin-bottom:14px;font-weight:600">${esc(msg)}</div>${withInput?'<input class="in ltr" id="askIn" style="margin-bottom:12px">':''}<div class="row"><button class="btn p" id="askOk">تمام</button><button class="btn" id="askNo">إلغاء</button></div></div></div>`;
+    const done = v => { b.innerHTML=''; res(v); };
+    $('#askOk').onclick = () => done(withInput ? ($('#askIn').value || null) : true);
+    $('#askNo').onclick = () => done(withInput ? null : false);
+    if(withInput) setTimeout(()=>$('#askIn')?.focus(),50);
+  });
+}
+function toast(msg, ms=2600){ const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), ms); }
+const ago = ts => { if(!ts) return '—'; const s=(Date.now()-ts)/1000; if(s<60) return 'من ثواني'; if(s<3600) return `من ${Math.round(s/60)} د`; if(s<86400) return `من ${Math.round(s/3600)} س`; return `من ${Math.round(s/86400)} يوم`; };
+const dur = s => { if(s==null) return '—'; s=Math.round(s); const d=Math.floor(s/86400), h=Math.floor(s%86400/3600), m=Math.floor(s%3600/60); return d?`${d}ي ${h}س`:h?`${h}س ${m}د`:`${m}د`; };
+const lbl = d => d ? (d.customName || d.hostname || d.ip) : '—';
+const sigCls = v => v==null?'muted': v>=-65?'ok': v>=-75?'warn':'crit';
+const hCls = h => h>=80?'ok':h>=50?'warn':'crit';
+const ROLE = {wan:'WAN',tx:'مرسل',rx:'طبق استقبال',rep:'ريبيتر',sw:'سويتش',ap:'أكسس',client:'عميل'};
+const LINK = {lan:'كابل',w5:'وايرلس 5G',w24:'وايرلس 2.4G'};
+
+/* ============ BOOT ============ */
+async function boot(){
+  try{
+    const r = await fetch('/api/license'); const j = await r.json();
+    LIC = j.license; window.INSTALL = j.installId; window.OWNER = j.owner;
+  }catch{ DEMO = true; window.OWNER = true; LIC = {ok:true}; }
+  applyTheme(localStorage.getItem('msn_theme') || 'dark');
+  if(DEMO){ ME = {name:'المبرمج محمد سعيد', role:'admin'}; $('#demoTag').classList.remove('hidden'); return startApp(); }
+  try{ const me = await api('me'); ME = me.user; }catch{ return; }
+  if(!LIC.ok) return showLock(window.INSTALL);
+  startApp();
+}
+function showLogin(){ $('#appView').classList.add('hidden'); $('#lockView').classList.add('hidden'); $('#loginView').classList.remove('hidden'); clearInterval(pollT); }
+async function doLogin(e){
+  e.preventDefault(); $('#lerr').classList.add('hidden');
+  const r = await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:$('#lu').value,password:$('#lp').value})}).then(r=>r.json()).catch(()=>({ok:false,error:'السيرفر مش شغال'}));
+  if(!r.ok){ $('#lerr').textContent=r.error; $('#lerr').classList.remove('hidden'); return; }
+  $('#loginView').classList.add('hidden'); boot();
+}
+function showLock(id){
+  clearInterval(pollT);
+  $('#appView').classList.add('hidden'); $('#loginView').classList.add('hidden');
+  const R = {not_registered:'البرنامج لسه مش متفعّل على الجهاز ده', stopped:'الاشتراك موقوف', expired:'الاشتراك خلص', offline:'مفيش نت للتأكد من الاشتراك', checking:'جاري التأكد من الاشتراك…'};
+  const v = $('#lockView'); v.classList.remove('hidden');
+  v.innerHTML = `<div class="lock card"><div class="logo" style="margin:0 auto 10px;width:58px;height:58px;font-size:22px">MS</div>
+   <h2 style="margin:0">${esc(R[LIC?.reason] || 'البرنامج مش متفعّل')}</h2>
+   <p class="muted">ابعت كود الجهاز ده للمبرمج علشان يفعّلك</p>
+   <div class="code">${esc(id||'')}</div>
+   <div class="row" style="justify-content:center">
+    <a class="btn p" target="_blank" href="https://wa.me/201123840671?text=${encodeURIComponent('عايز أفعّل M saeed Network — كود الجهاز: '+(id||''))}">تفعيل عن طريق واتساب</a>
+    <button class="btn" onclick="recheck()">اتفعّلت؟ اضغط هنا</button>
+   </div>
+   <div class="credit">المبرمج محمد سعيد — 01123840671</div></div>`;
+}
+async function recheck(){ const r = await fetch('/api/license/check',{method:'POST'}).then(r=>r.json()); LIC=r.license; if(LIC.ok){ $('#lockView').classList.add('hidden'); boot(); } else toast('لسه مش متفعّل'); }
+function startApp(){
+  $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden');
+  buildNav(); go(location.hash.slice(1) || 'home'); refresh();
+  clearInterval(pollT); pollT = setInterval(refresh, DEMO ? 6000 : 8000);
+}
+function applyTheme(t){ document.documentElement.dataset.theme = t; document.querySelector('meta[name=theme-color]').content = t==='light'?'#f3f5f9':'#0a0d14'; }
+function toggleTheme(){ const t = document.documentElement.dataset.theme==='dark'?'light':'dark'; applyTheme(t); localStorage.setItem('msn_theme', t); if(PAGE==='tree') render(); }
+
+/* ============ NAV ============ */
+function visiblePages(){ return PAGES.filter(p => !p.owner || window.OWNER).filter(p => !(p.id==='settings'||p.id==='subs') || ME?.role==='admin'); }
+function buildNav(){
+  $('#sideNav').innerHTML = visiblePages().map(p => p.sep ? `<div class="sep">${p.sep}</div>` :
+    `<a data-p="${p.id}" onclick="go('${p.id}')"><svg class="ico"><use href="#i-${p.i}"/></svg>${p.t}<span class="bd hidden"></span></a>`).join('');
+  $('#bottomNav').innerHTML = BOTTOM.map(id => { const p = id==='more'?{id:'more',t:'المزيد',i:'more'}:PAGES.find(x=>x.id===id);
+    return `<a data-p="${p.id}" onclick="go('${p.id}')"><svg class="ico"><use href="#i-${p.i}"/></svg>${p.id==='tree'?'الشجرة':p.t}<span class="bd hidden"></span></a>`; }).join('');
+}
+function updateBadges(){
+  document.querySelectorAll('[data-p]').forEach(a => { const p = PAGES.find(x=>x.id===a.dataset.p); const n = p?.badge?.(); const b=a.querySelector('.bd'); if(!b) return; if(n){ b.textContent=n; b.classList.remove('hidden'); } else b.classList.add('hidden'); });
+  document.querySelectorAll('[data-p]').forEach(a => a.classList.toggle('on', a.dataset.p===PAGE || (a.dataset.p==='more' && !BOTTOM.includes(PAGE))));
+}
+function go(id){
+  if(id!=='more' && !visiblePages().some(p=>p.id===id)) id='home';
+  PAGE = id; location.hash = id; closeOv();
+  $('#pageTitle').textContent = id==='more' ? 'المزيد' : PAGES.find(p=>p.id===id).t;
+  render(true); updateBadges(); window.scrollTo(0,0);
+}
+async function refresh(){
+  try{ ST = await api('state'); }catch{ return; }
+  $('#netName').textContent = ST.networkName;
+  const sc = $('#scanChip .dot');
+  if(ST.scanning){ sc.className='dot warn'; $('#scanTxt').textContent = `بيفحص… ${ST.scanProgress.done}/${ST.scanProgress.total}`; }
+  else { sc.className='dot'; $('#scanTxt').textContent = 'آخر فحص ' + ago(ST.lastScan); }
+  updateBadges();
+  if(['home','devices','tree','alerts','rf'].includes(PAGE) && !document.querySelector('.ov') && !(document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) render(false);
+}
+async function scanNow(){ await api('scan', {}); toast('بدأ الفحص…'); setTimeout(refresh, 800); }
+
+/* ============ RENDER ============ */
+const R = {};
+async function render(first){
+  if(PAGE==='more') return R.more();
+  if(!ST){ $('#page').innerHTML = '<div class="empty"><div class="big">⏳</div>جاري التحميل…</div>'; if(first) setTimeout(()=>render(true), 400); return; }
+  await R[PAGE](first);
+}
+R.more = () => { $('#page').innerHTML = `<div class="more">${visiblePages().filter(p=>p.id && !BOTTOM.includes(p.id)).map(p=>`<a onclick="go('${p.id}')"><svg class="ico"><use href="#i-${p.i}"/></svg>${p.t}</a>`).join('')}</div>
+  <div class="credit" style="margin-top:24px">M saeed Network ${esc(ST?.version||'')} — المبرمج محمد سعيد<br><a href="https://wa.me/201123840671" target="_blank">واتساب 01123840671</a>${DEMO?'':`<br><a onclick="logout()" style="cursor:pointer">تسجيل خروج</a>`}${window.MSN?`<br><a onclick="MSN.changeServer()" style="cursor:pointer">تغيير عنوان السيرفر</a>`:''}</div>`; };
+async function logout(){ await api('logout', {}); location.reload(); }
+
+/* ---------- الرئيسية ---------- */
+R.home = () => {
+  const s = ST.stats, D = ST.devices;
+  if(!D.length) return $('#page').innerHTML = `<div class="card empty"><div class="big">📡</div><h2>لسه مفيش أجهزة</h2><p>روح <a onclick="go('settings')" style="cursor:pointer">الإعدادات</a> وحط رينجات الأكسسات وباسورد الـ SSH، وبعدين اضغط «فحص الآن».</p></div>`;
+  const bySig = {ok:0,warn:0,crit:0}; let tot=0;
+  for(const d of D) for(const r of d.radios||[]) for(const st of r.stations||[]) if(st.signal!=null){ tot++; bySig[sigCls(st.signal)]++; }
+  const os = {}; D.forEach(d => os[d.os||'غير معروف'] = (os[d.os||'غير معروف']||0)+1);
+  const worst = D.filter(d=>(d.issues||[]).length || !d.online).sort((a,b)=>(a.health||0)-(b.health||0)).slice(0,8);
+  const top = [...D].filter(d=>d.online).sort((a,b)=>(b.clients||0)-(a.clients||0)).slice(0,6);
+  const pct = (n)=> tot? Math.round(100*n/tot):0;
+  const mt = ST.mikrotik;
+  $('#page').innerHTML = `
+  <div class="grid g4">
+    <div class="card kpi" style="--k:var(--ok)"><div class="l">الأجهزة الشغالة</div><div class="v">${s.online}<span class="muted" style="font-size:16px"> / ${s.total}</span></div><div class="s">${s.offline? `<span class="crit">${s.offline} واقع</span>`:'<span class="ok">كله شغال</span>'}</div></div>
+    <div class="card kpi" style="--k:var(--acc)"><div class="l">صحة الشبكة</div><div class="v ${hCls(s.health)}">${s.health}%</div><div class="bar" style="margin-top:8px"><i style="width:${s.health}%;background:var(--${hCls(s.health)})"></i></div></div>
+    <div class="card kpi" style="--k:var(--info)"><div class="l">العملاء المتصلين</div><div class="v">${s.clients}</div><div class="s">${s.stuck? `<a onclick="go('stuck')" style="cursor:pointer" class="warn">${s.stuck} معلّق</a>`:'مفيش معلّقين'}</div></div>
+    <div class="card kpi" style="--k:var(--crit)"><div class="l">تنبيهات مفتوحة</div><div class="v ${s.alerts?'crit':''}">${s.alerts}</div><div class="s"><a onclick="go('alerts')" style="cursor:pointer">عرض التنبيهات</a></div></div>
+  </div>
+  <div class="grid g3" style="margin-top:var(--gap)">
+    <div class="card"><h3>📶 جودة إشارة العملاء</h3>
+      ${[['ok','ممتازة (-65 وأحسن)'],['warn','متوسطة (-65 لـ -75)'],['crit','ضعيفة (أقل من -75)']].map(([k,t])=>`<div style="margin:10px 0"><div class="row" style="justify-content:space-between"><span>${t}</span><b class="${k}" style="flex:0">${bySig[k]}</b></div><div class="bar"><i style="width:${pct(bySig[k])}%;background:var(--${k})"></i></div></div>`).join('')}
+    </div>
+    <div class="card"><h3>💻 أنواع الأجهزة</h3>${Object.entries(os).map(([k,v])=>`<div class="row" style="justify-content:space-between;margin:8px 0"><span>${esc(k)}</span><span class="tag acc" style="flex:0">${v}</span></div>`).join('')}</div>
+    <div class="card"><h3>👥 أكتر أكسسات عليها ضغط</h3>${top.map(d=>`<div class="row" style="justify-content:space-between;margin:8px 0;cursor:pointer" onclick="openDev('${esc(d.id)}')"><span>${esc(lbl(d))}</span><b style="flex:0">${d.clients||0}</b></div>`).join('') || '<div class="muted">—</div>'}</div>
+  </div>
+  <div class="grid g2" style="margin-top:var(--gap)">
+    <div class="card"><h3>⚠️ أجهزة محتاجة اهتمام</h3>
+      ${worst.length? worst.map(d=>`<div class="al ${d.online?(d.health<50?'crit':'warn'):'crit'}" style="cursor:pointer" onclick="openDev('${esc(d.id)}')"><div style="flex:1"><b>${esc(lbl(d))} <span class="muted ltr" style="font-weight:400">${esc(d.ip)}</span></b>
+        <pre>${d.online? (d.issues||[]).map(i=>'• '+esc(i.t)).join('\n') : '🔴 واقع '+ago(d.downSince)}</pre></div><span class="tag ${hCls(d.health||0)}">${d.health||0}%</span></div>`).join('') : '<div class="empty"><div class="big">✅</div>كل الأجهزة تمام</div>'}
+    </div>
+    <div class="card"><h3>🔌 المايكروتك <span class="sp"></span><span class="tag">قراءة بس</span></h3>
+      ${!mt? '<div class="muted">القراءة من المايكروتك مقفولة. تقدر تفتحها من الإعدادات (قراءة بس، مفيش أي تعديل).</div>' : mt.error? `<div class="crit">${esc(mt.error)}</div>` :
+       `<div class="kv" style="margin-bottom:10px"><span>الاسم</span><b>${esc(mt.name)}</b><span>المعالج</span><b>${mt.cpu}%</b><span>شغال من</span><b class="ltr">${esc(mt.uptime)}</b></div>
+        ${(mt.ports||[]).map(p=>`<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><span class="ltr"><span class="dot ${p.running?'':'off'}"></span> ${esc(p.name)}</span><span class="muted ltr" style="flex:0;white-space:nowrap">↓${p.rxMbps??'-'} ↑${p.txMbps??'-'} Mbps</span></div><div class="bar"><i style="width:${Math.min(100,((p.rxMbps||0)+(p.txMbps||0))/10)}%"></i></div></div>`).join('')}`}
+    </div>
+  </div>`;
+};
+
+/* ---------- الأجهزة ---------- */
+let devFilter = 'all', devQ = '';
+R.devices = () => {
+  const W = ST.weakSignal;
+  const F = {all:'الكل', bad:'فيه مشاكل', off:'واقع', weak:'إشارة ضعيفة', wl:'ربط وايرلس', new:'جديد'};
+  let D = ST.devices.filter(d=>!d.hidden || devFilter==='hidden');
+  if(devFilter==='bad') D = D.filter(d=>(d.issues||[]).length || !d.online);
+  if(devFilter==='off') D = D.filter(d=>!d.online);
+  if(devFilter==='weak') D = D.filter(d=>d.linkSignal!=null && d.linkSignal < W);
+  if(devFilter==='wl') D = D.filter(d=>d.linkType==='w5'||d.linkType==='w24');
+  if(devFilter==='new') D = D.filter(d=>d.isNew);
+  if(devQ) D = D.filter(d=>(lbl(d)+' '+d.ip+' '+(d.mac||'')+' '+(d.model||'')).toLowerCase().includes(devQ.toLowerCase()));
+  D.sort((a,b)=> (a.online===b.online?0:a.online?1:-1) || ipNum(a.ip)-ipNum(b.ip));
+  const byId = Object.fromEntries(ST.devices.map(d=>[d.id,d]));
+  $('#page').innerHTML = `
+   <div class="row" style="margin-bottom:10px"><input class="in" placeholder="بحث بالاسم أو الـ IP أو الـ MAC…" value="${esc(devQ)}" oninput="devQ=this.value;R.devices()" style="max-width:360px"></div>
+   <div class="filters">${Object.entries(F).map(([k,t])=>`<button class="btn sm ${devFilter===k?'on':''}" onclick="devFilter='${k}';R.devices()">${t}</button>`).join('')}</div>
+   <div class="tw"><table><thead><tr><th>الجهاز</th><th>IP / MAC</th><th>النوع والموديل</th><th>ورا مين</th><th>الربط والإشارة</th><th>العملاء</th><th>شغال من</th><th>الصحة</th></tr></thead><tbody>
+   ${D.map(d=>`<tr class="click" onclick="openDev('${esc(d.id)}')">
+     <td><span class="dot ${d.online?'':'off'}"></span> <b>${esc(lbl(d))}</b>${d.isNew?' <span class="tag info">جديد</span>':''}${d.parentLocked?' 📌':''}</td>
+     <td><div class="ltr">${esc(d.ip)}</div><div class="sub">${esc(d.mac||'')}</div></td>
+     <td>${esc(d.os||'—')}<div class="sub">${esc(d.model||'')}</div></td>
+     <td>${d.parentId? esc(lbl(byId[d.parentId])) : '<span class="muted">المايكروتك</span>'}</td>
+     <td>${LINK[d.linkType]||'—'} ${d.linkSignal!=null?`<b class="${sigCls(d.linkSignal)} ltr">${d.linkSignal}</b>`:''}</td>
+     <td>${d.clients||0}</td>
+     <td>${d.online? dur(d.uptime) : `<span class="crit">واقع ${ago(d.downSince)}</span>`}</td>
+     <td><span class="tag ${hCls(d.health||0)}">${d.health||0}%</span>${d.error?` <span class="warn" title="${esc(d.error)}">⚠</span>`:''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">مفيش أجهزة بالفلتر ده</td></tr>'}
+   </tbody></table></div>`;
+};
+const ipNum = ip => String(ip).split('.').reduce((a,o)=>a*256+Number(o),0);
+
+/* ---------- تفاصيل جهاز ---------- */
+async function openDev(id){
+  const d = ST.devices.find(x=>x.id===id); if(!d) return;
+  const kids = ST.devices.filter(x=>x.parentId===id);
+  const opts = ST.devices.filter(x=>x.id!==id).sort((a,b)=>ipNum(a.ip)-ipNum(b.ip)).map(x=>`<option value="${esc(x.id)}" ${d.parentId===x.id?'selected':''}>${esc(lbl(x))} — ${esc(x.ip)}</option>`).join('');
+  const sta = (d.radios||[]).flatMap(r=>(r.stations||[]).map(s=>({...s,band:r.band,ssid:r.ssid}))).sort((a,b)=>(a.signal??-99)-(b.signal??-99));
+  $('#ovl').innerHTML = `<div class="ov" onclick="if(event.target===this)closeOv()"><div class="drawer">
+   <div class="row" style="margin-bottom:12px"><h2 style="margin:0;flex:3"><span class="dot ${d.online?'':'off'}"></span> ${esc(lbl(d))}</h2><button class="btn sm" style="flex:0" onclick="closeOv()">✕</button></div>
+   <div class="row" style="margin-bottom:14px;gap:6px">
+     <button class="btn sm" onclick="go('tools');setTimeout(()=>{termPick('${esc(id)}')},50)">ترمينال</button>
+     <button class="btn sm" onclick="doRestart('${esc(id)}','wifi')">ريستارت وايرلس</button>
+     <button class="btn sm d" onclick="doRestart('${esc(id)}','reboot')">ريستارت الجهاز</button>
+   </div>
+   <div class="card" style="margin-bottom:12px"><div class="kv">
+     <span>IP</span><b class="ltr">${esc(d.ip)}</b><span>MAC</span><b class="ltr">${esc(d.mac||'—')}</b>
+     <span>النظام</span><b>${esc(d.firmware||d.os||'—')}</b><span>الموديل</span><b>${esc(d.model||'—')}</b>
+     <span>شغال من</span><b>${d.online?dur(d.uptime):'واقع '+ago(d.downSince)}</b><span>المعالج / الرام</span><b>${d.load??'—'} / ${d.mem?d.mem.usedPct+'% من '+d.mem.totalMb+'MB':'—'}</b>
+     <span>الربط</span><b>${LINK[d.linkType]||'—'} ${d.linkSignal!=null?`<span class="${sigCls(d.linkSignal)} ltr">${d.linkSignal} dBm</span>`:''} ${d.parentProof==='wireless'?'<span class="tag">تلقائي</span>':d.parentProof==='manual'?'<span class="tag acc">يدوي</span>':''}</b>
+     ${d.mtPort?`<span>بورت المايكروتك</span><b class="ltr">${esc(d.mtPort)}</b>`:''}
+     <span>وراه</span><b>${kids.length? kids.map(lbl).map(esc).join('، '):'—'}</b>
+   </div>${(d.issues||[]).length?`<div style="margin-top:10px">${d.issues.map(i=>`<div class="${i.lvl==='crit'?'crit':i.lvl==='warn'?'warn':'info'}">• ${esc(i.t)}</div>`).join('')}</div>`:''}
+   ${d.error?`<div class="warn" style="margin-top:8px">⚠ ${esc(d.error)}</div>`:''}</div>
+   <div class="card" style="margin-bottom:12px"><h3>📈 آخر 24 ساعة</h3><canvas class="spark" id="spark"></canvas><div class="muted" style="font-size:11px">الأخضر: عدد العملاء — الأحمر: أوقات الوقوع</div></div>
+   <div class="card" style="margin-bottom:12px"><h3>📌 مكانه في الشجرة</h3>
+     <label class="f"><span>اسم مخصص</span><input class="in" id="dvName" value="${esc(d.customName||'')}" placeholder="${esc(d.hostname||d.ip)}"></label>
+     <div class="row"><label class="f"><span>ورا جهاز</span><select class="in" id="dvParent"><option value="">تلقائي</option>${opts}</select></label>
+     <label class="f"><span>نوع الربط</span><select class="in" id="dvLink">${Object.entries(LINK).map(([k,v])=>`<option value="${k}" ${d.linkType===k?'selected':''}>${v}</option>`).join('')}</select></label></div>
+     <label class="f"><span>الدور</span><select class="in" id="dvRole"><option value="">—</option>${Object.entries(ROLE).map(([k,v])=>`<option value="${k}" ${d.role===k?'selected':''}>${v}</option>`).join('')}</select></label>
+     <label class="sw"><input type="checkbox" id="dvHide" ${d.hidden?'checked':''}><i></i>إخفاء من الجدول والشجرة</label>
+     <div class="row"><button class="btn p" onclick="saveDev('${esc(id)}')">حفظ وتثبيت</button>${ME.role==='admin'?`<button class="btn d" onclick="delDev('${esc(id)}')">مسح الجهاز</button>`:''}</div>
+   </div>
+   ${(d.radios||[]).length?`<div class="card" style="margin-bottom:12px"><h3>📡 الراديو</h3>${d.radios.map(r=>`<div class="row" style="justify-content:space-between;margin:6px 0"><span><b>${esc(r.band||'')}</b> ${esc(r.ssid||'')} <span class="muted ltr">${esc(r.ifname)}</span></span><span class="muted" style="flex:0;white-space:nowrap">قناة ${r.channel??'—'} • ${r.txpower??'—'}dBm • ${r.stations.length} متصل</span></div>`).join('')}</div>`:''}
+   ${sta.length?`<div class="card"><h3>👥 المتصلين (${sta.length})</h3><div class="tw" style="box-shadow:none"><table style="min-width:0"><thead><tr><th>MAC</th><th>الإشارة</th><th>الشبكة</th><th>متصل من</th></tr></thead><tbody>${sta.map(s=>`<tr><td class="ltr">${esc(s.mac)}</td><td class="${sigCls(s.signal)} ltr">${s.signal??'—'}</td><td>${esc(s.band||'')}</td><td>${s.connected!=null?dur(s.connected):'—'}</td></tr>`).join('')}</tbody></table></div></div>`:''}
+  </div></div>`;
+  const h = await api('history?id=' + encodeURIComponent(id)).catch(()=>({rows:[]}));
+  drawSpark(h.rows || []);
+}
+function drawSpark(rows){
+  const c = $('#spark'); if(!c) return; const W=c.width=c.clientWidth*2, H=c.height=180; const x=c.getContext('2d');
+  const since = Date.now()-86400e3; rows = rows.filter(r=>r[0]>since); if(rows.length<2){ x.fillStyle=getComputedStyle(document.body).getPropertyValue('--mut'); x.font='24px Cairo'; x.fillText('مفيش بيانات كفاية لسه', W/2-120, H/2); return; }
+  const max = Math.max(1,...rows.map(r=>r[4]||0)); const X = t => (1-(Date.now()-t)/86400e3)*W;
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  x.fillStyle = css('--crit'); rows.forEach((r,i)=>{ if(!r[1]){ const nx = rows[i+1]?X(rows[i+1][0]):W; x.globalAlpha=.25; x.fillRect(X(r[0]),0,Math.max(3,nx-X(r[0])),H); } }); x.globalAlpha=1;
+  x.strokeStyle = css('--ok'); x.lineWidth=3; x.beginPath(); rows.forEach((r,i)=>{ const y=H-10-(r[4]||0)/max*(H-30); i?x.lineTo(X(r[0]),y):x.moveTo(X(r[0]),y); }); x.stroke();
+}
+async function saveDev(id){
+  await api('device', {id, customName:$('#dvName').value, parentId:$('#dvParent').value||null, linkType:$('#dvLink').value, role:$('#dvRole').value, hidden:$('#dvHide').checked});
+  toast('اتحفظ ✅'); closeOv(); await refresh(); render(true);
+}
+async function delDev(id){ if(!await ask('تمسح الجهاز ده من اللوحة؟ (هيرجع لو اتلقى في الفحص الجاي)')) return; await api('device/delete',{id}); closeOv(); await refresh(); render(true); }
+function closeOv(){ $('#ovl').innerHTML=''; }
+async function doRestart(id, mode){
+  const r = await api('restart', {id, mode});
+  if(!r.ok) return toast(r.error);
+  const name = lbl(ST.devices.find(d=>d.id===id));
+  const warn = mode==='reboot' && r.kids?.length ? `\n\n⚠️ وراه ${r.kids.length} جهاز هيفصلوا لحد ما يرجع:\n${r.kids.slice(0,12).join('، ')}` : '';
+  if(!await ask(`${mode==='reboot'?'ريستارت كامل':'ريستارت الوايرلس بس'} لـ ${name}؟${warn}`)) return;
+  const x = await api('restart', {id, mode, confirm:true}); toast(x.ok ? 'اتبعت الأمر ✅' : ('فشل: '+x.error));
+}
+
+/* ---------- الشجرة ---------- */
+let treeCollapsed = new Set();
+R.tree = () => {
+  const D = ST.devices.filter(d=>!d.hidden);
+  $('#page').innerHTML = `<div class="legend"><span><i style="border-color:var(--mut)"></i>كابل</span><span><i style="border-color:var(--info);border-top-style:dashed"></i>وايرلس 5G</span><span><i style="border-color:var(--acc);border-top-style:dashed"></i>وايرلس 2.4G</span><span><i style="border-color:var(--crit)"></i>واقع</span><span>📌 مثبت يدوي — اضغط على أي جهاز تغيّر مكانه</span></div>
+  <div id="treeWrap"><svg id="treeSvg"></svg></div>`;
+  if(!D.length){ $('#treeWrap').innerHTML='<div class="empty"><div class="big">🌳</div>مفيش أجهزة لسه</div>'; return; }
+  const kids = {}; const ids = new Set(D.map(d=>d.id));
+  D.forEach(d => { const p = d.parentId && ids.has(d.parentId) ? d.parentId : '__root'; (kids[p]=kids[p]||[]).push(d); });
+  Object.values(kids).forEach(a=>a.sort((x,y)=>ipNum(x.ip)-ipNum(y.ip)));
+  const NW=150, NH=50, GX=18, GY=46; const pos = {}; let col = 0;
+  function lay(id, depth){
+    const ch = treeCollapsed.has(id) ? [] : (kids[id]||[]);
+    if(!ch.length){ pos[id] = {x: col++*(NW+GX), y: depth*(NH+GY)}; return; }
+    ch.forEach(c=>lay(c.id, depth+1));
+    const xs = ch.map(c=>pos[c.id].x); pos[id] = {x:(Math.min(...xs)+Math.max(...xs))/2, y:depth*(NH+GY)};
+  }
+  lay('__root', 0);
+  const W = Math.max(...Object.values(pos).map(p=>p.x))+NW+40, H = Math.max(...Object.values(pos).map(p=>p.y))+NH+40;
+  const byId = Object.fromEntries(D.map(d=>[d.id,d]));
+  let edges='', nodes='';
+  const draw = id => {
+    const p = pos[id]; if(!p) return;
+    for(const c of (treeCollapsed.has(id)?[]:(kids[id]||[]))){
+      const q = pos[c.id]; const cls = !c.online ? 'off' : (c.linkType||'lan');
+      const x1=W-(p.x+NW/2)-20, y1=p.y+NH+20, x2=W-(q.x+NW/2)-20, y2=q.y+20; const my=(y1+y2)/2;
+      edges += `<path class="edge ${cls}" d="M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}"/>`;
+      if(c.linkSignal!=null) edges += `<text x="${(x1+x2)/2}" y="${my-4}" text-anchor="middle" style="font-size:10px;fill:var(--${sigCls(c.linkSignal)})" direction="ltr">${c.linkSignal}</text>`;
+      draw(c.id);
+    }
+    const x = W-p.x-NW-20, y = p.y+20;
+    if(id==='__root'){ nodes += `<g class="node root" transform="translate(${x},${y})"><rect width="${NW}" height="${NH}"/><text x="${NW/2}" y="22" text-anchor="middle" style="font-weight:800">المايكروتك</text><text class="s" x="${NW/2}" y="39" text-anchor="middle">${ST.mikrotik?.name? esc(ST.mikrotik.name):'الراوتر الرئيسي'}</text></g>`; return; }
+    const d = byId[id]; const n = (kids[id]||[]).length; const cl = !d.online?'off':(d.health<60?'bad':'on');
+    nodes += `<g class="node ${cl}" transform="translate(${x},${y})" onclick="openDev('${esc(id)}')"><rect width="${NW}" height="${NH}"/>
+      <circle cx="${NW-12}" cy="14" r="4.5" fill="var(--${d.online?(d.health<60?'warn':'ok'):'crit'})"/>
+      <text x="${NW-22}" y="20" text-anchor="end" style="font-weight:700">${esc(lbl(d).slice(0,16))}${d.parentLocked?' 📌':''}</text>
+      <text class="s" x="${NW-12}" y="38" text-anchor="end" direction="ltr">${esc(d.ip)} • ${d.clients||0}👤</text>
+      ${n?`<g onclick="event.stopPropagation();toggleNode('${esc(id)}')"><circle cx="14" cy="${NH/2}" r="9" fill="var(--card)" stroke="var(--line)"/><text x="14" y="${NH/2+4}" text-anchor="middle" style="font-size:11px">${treeCollapsed.has(id)?'+'+n:'−'}</text></g>`:''}</g>`;
+  };
+  draw('__root');
+  const svg = $('#treeSvg'); svg.setAttribute('width', W); svg.setAttribute('height', H); svg.innerHTML = edges + nodes;
+  const wrap = $('#treeWrap'); if(!wrap.dataset.s){ wrap.scrollLeft = wrap.scrollWidth; wrap.dataset.s=1; }
+};
+function toggleNode(id){ treeCollapsed.has(id)?treeCollapsed.delete(id):treeCollapsed.add(id); R.tree(); }
+
+/* ---------- التنبيهات ---------- */
+let alFilter='open';
+R.alerts = () => {
+  let A = ST.alerts; if(alFilter==='open') A = A.filter(a=>!a.ack && a.lvl!=='ok'); if(alFilter==='crit') A = A.filter(a=>a.lvl==='crit');
+  const ic = {crit:'🔴',warn:'🟠',ok:'🟢',info:'🔵'};
+  $('#page').innerHTML = `<div class="row" style="margin-bottom:12px"><div class="filters" style="margin:0;flex:3">${[['open','المفتوحة'],['crit','الحرجة'],['all','الكل']].map(([k,t])=>`<button class="btn sm ${alFilter===k?'on':''}" onclick="alFilter='${k}';R.alerts()">${t}</button>`).join('')}</div><button class="btn sm" style="flex:0" onclick="ackAll()">تم الاطلاع على الكل</button></div>
+  ${A.map(a=>`<div class="al ${a.lvl} ${a.ack?'ack':''}"><div style="font-size:18px">${ic[a.lvl]||'🔵'}</div><div style="flex:1"><b>${esc(a.title)}</b><pre>${esc(a.body||'')}</pre><div class="t">${new Date(a.at).toLocaleString('ar-EG')}</div></div>
+   <div class="row" style="flex:0;gap:4px">${a.deviceId?`<button class="btn sm" onclick="openDev('${esc(a.deviceId)}')">الجهاز</button>`:''}${a.ack?'':`<button class="btn sm" onclick="ack('${a.id}')">✓</button>`}</div></div>`).join('') || '<div class="card empty"><div class="big">🔕</div>مفيش تنبيهات</div>'}`;
+};
+async function ack(id){ await api('alerts/ack',{id}); await refresh(); R.alerts(); }
+async function ackAll(){ await api('alerts/ack',{}); await refresh(); R.alerts(); }
+
+/* ---------- الترددات ---------- */
+R.rf = () => {
+  const rows = []; const W = ST.weakSignal;
+  for(const d of ST.devices) for(const r of d.radios||[]) rows.push({d,r});
+  const chUse = {}; rows.forEach(({r})=>{ if(r.channel) (chUse[r.band+'|'+r.channel] = chUse[r.band+'|'+r.channel]||[]).push(r); });
+  rows.sort((a,b)=>(a.r.band||'').localeCompare(b.r.band||'') || (a.r.channel||0)-(b.r.channel||0));
+  const status = ({r}) => { const same = (chUse[r.band+'|'+r.channel]||[]).length; const sn = r.signal!=null && r.noise!=null ? r.signal-r.noise : null;
+    if(sn!=null && sn<15) return ['crit','تشويش عالي']; if(same>3) return ['warn',`${same} أجهزة على نفس القناة`]; if(r.signal!=null && r.signal<W) return ['warn','إشارة ضعيفة']; return ['ok','نضيف']; };
+  const ch24 = {}, ch5 = {}; rows.forEach(({r})=>{ if(!r.channel) return; (r.band==='5G'?ch5:ch24)[r.channel] = ((r.band==='5G'?ch5:ch24)[r.channel]||0)+1; });
+  const chBars = (o, list) => `<div style="display:flex;gap:4px;align-items:flex-end;height:90px;direction:ltr">${list.map(c=>{ const n=o[c]||0; const mx=Math.max(1,...Object.values(o)); return `<div style="flex:1;text-align:center"><div style="height:${n/mx*70}px;background:${n>3?'var(--warn)':'var(--acc)'};border-radius:4px 4px 0 0;min-height:${n?4:0}px" title="${n}"></div><div class="muted" style="font-size:10px">${c}</div></div>`; }).join('')}</div>`;
+  $('#page').innerHTML = `<div class="grid g2" style="margin-bottom:var(--gap)"><div class="card"><h3>قنوات 2.4G</h3>${chBars(ch24,[1,2,3,4,5,6,7,8,9,10,11,12,13])}</div><div class="card"><h3>قنوات 5G</h3>${chBars(ch5,[36,40,44,48,52,56,60,64,100,149,153,157,161,165])}</div></div>
+  <div class="tw"><table><thead><tr><th>البرج / الجهاز</th><th>الباند</th><th>SSID</th><th>القناة</th><th>القوة</th><th>الإشارة</th><th>النويز</th><th>المتصلين</th><th>الحالة</th></tr></thead><tbody>
+  ${rows.map(x=>{ const [c,t]=status(x); const {d,r}=x; return `<tr class="click" onclick="openDev('${esc(d.id)}')"><td><span class="dot ${d.online?'':'off'}"></span> ${esc(lbl(d))}</td><td>${esc(r.band||'—')}</td><td>${esc(r.ssid||'—')}</td><td>${r.channel??'—'}</td><td class="ltr">${r.txpower??'—'} dBm</td><td class="${sigCls(r.signal)} ltr">${r.signal??'—'}</td><td class="ltr">${r.noise??'—'}</td><td>${r.stations.length}</td><td><span class="tag ${c}">${t}</span></td></tr>`; }).join('') || '<tr><td colspan="9" class="empty">مفيش راديوهات</td></tr>'}
+  </tbody></table></div>`;
+};
+
+/* ---------- العميل المعلّق ---------- */
+R.stuck = async () => {
+  const r = await api('stuck'); const L = r.list||[]; const byId = Object.fromEntries(ST.devices.map(d=>[d.id,d]));
+  $('#page').innerHTML = `<div class="card" style="margin-bottom:var(--gap)"><h3>🧲 العميل المعلّق <span class="sp"></span><button class="btn p sm" ${L.length?'':'disabled'} onclick="kickAll()">افصل الكل (${L.length})</button></h3>
+   <div class="muted">العميل بيبقى «معلّق» لما الموبايل يفضل ظاهر على أكسس قديم وهو اتنقل لأكسس تاني، أو لما يفضل متوصل من غير ما يبعت أي داتا مدة طويلة. الفصل بيتم بأمرك بس، ومفيش أي حاجة بتتعمل على المايكروتك.</div></div>
+   <div class="tw"><table><thead><tr><th>MAC</th><th>معلّق على</th><th>السبب</th><th>الإشارة</th><th>شغال فعلاً على</th><th></th></tr></thead><tbody>
+   ${L.map((s,i)=>`<tr><td class="ltr">${esc(s.mac)}</td><td>${esc(lbl(byId[s.apId]))} <span class="muted">${esc(s.band||'')}</span></td><td>${esc(s.reasonAr)}</td><td class="${sigCls(s.signal)} ltr">${s.signal??'—'}</td><td>${s.activeOn?esc(lbl(byId[s.activeOn])):'—'}</td><td><button class="btn sm" onclick="kick(${i})">افصل</button></td></tr>`).join('') || '<tr><td colspan="6"><div class="empty"><div class="big">✅</div>مفيش عملاء معلّقين دلوقتي</div></td></tr>'}
+   </tbody></table></div>`;
+  window._stuck = L;
+};
+async function kick(i){ const s=_stuck[i]; const r = await api('stuck/kick', s); toast(r.results?.[0]?.ok?'اتفصل ✅':'فشل: '+(r.results?.[0]?.error||r.error)); R.stuck(); }
+async function kickAll(){ if(!await ask('تفصل كل العملاء المعلّقين؟ هيتوصلوا تاني لوحدهم على أقرب أكسس.')) return; const r = await api('stuck/kick',{all:true}); toast(`اتفصل ${r.results.filter(x=>x.ok).length} عميل`); R.stuck(); }
+
+/* ---------- الريستارت الذكي ---------- */
+let SET = null;
+async function loadSettings(){ if(DEMO){ SET = mockSettings(); return SET; } const r = await api('settings'); SET = r; return r; }
+R.restart = async () => {
+  await loadSettings(); const N = SET.settings.nightly;
+  const D = [...ST.devices].sort((a,b)=>ipNum(a.ip)-ipNum(b.ip));
+  const kidsN = id => { let n=0; const q=[id]; while(q.length){ const x=q.shift(); for(const d of ST.devices) if(d.parentId===x){ n++; q.push(d.id);} } return n; };
+  $('#page').innerHTML = `<div class="grid g2">
+   <div class="card"><h3>⚡ ريستارت لجهاز واحد</h3><div class="muted" style="margin-bottom:10px">«ريستارت الوايرلس» بيرجّع الواي فاي في ثواني من غير ما الأكسس يفصل، فاللي وراه مش بيتأثروا. «ريستارت كامل» هيقولك قبلها لو فيه أجهزة وراه.</div>
+    <input class="in" placeholder="بحث…" oninput="document.querySelectorAll('#rsList tr').forEach(t=>t.style.display=t.textContent.toLowerCase().includes(this.value.toLowerCase())?'':'none')" style="margin-bottom:8px">
+    <div class="tw" style="max-height:480px"><table style="min-width:0"><tbody id="rsList">${D.map(d=>`<tr><td><span class="dot ${d.online?'':'off'}"></span> ${esc(lbl(d))} <div class="sub">${esc(d.ip)}${kidsN(d.id)?` • وراه ${kidsN(d.id)}`:''}</div></td><td style="text-align:left"><button class="btn sm" onclick="doRestart('${esc(d.id)}','wifi')">وايرلس</button> <button class="btn sm d" onclick="doRestart('${esc(d.id)}','reboot')">كامل</button></td></tr>`).join('')}</tbody></table></div></div>
+   <div class="card"><h3>🌙 الريستارت الليلي</h3>
+    <label class="sw"><input type="checkbox" id="nEn" ${N.enabled?'checked':''}><i></i>تشغيل الريستارت الليلي</label>
+    <div class="row"><label class="f"><span>الساعة</span><input class="in" type="time" id="nTime" value="${esc(N.time)}"></label>
+    <label class="f"><span>النوع</span><select class="in" id="nMode"><option value="wifi" ${N.mode==='wifi'?'selected':''}>ريستارت الوايرلس بس</option><option value="reboot" ${N.mode==='reboot'?'selected':''}>ريستارت كامل</option></select></label></div>
+    <label class="f"><span>الأجهزة</span><select class="in" id="nScope" onchange="$('#nIds').classList.toggle('hidden',this.value!=='ids')"><option value="all" ${N.scope==='all'?'selected':''}>كل الأجهزة</option><option value="ids" ${N.scope==='ids'?'selected':''}>أجهزة مختارة</option></select></label>
+    <div id="nIds" class="${N.scope==='ids'?'':'hidden'}" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin-bottom:10px">${D.map(d=>`<label class="sw" style="margin:4px 0"><input type="checkbox" value="${esc(d.id)}" ${N.ids.includes(d.id)?'checked':''}><i></i>${esc(lbl(d))} <span class="muted ltr">${esc(d.ip)}</span></label>`).join('')}</div>
+    <div class="muted" style="margin-bottom:10px">الترتيب بيبدأ من آخر السلسلة لأولها، علشان الأكسس اللي قدام مايقطعش على اللي وراه وهو لسه بيستلم الأمر.</div>
+    <button class="btn p" onclick="saveNightly()">حفظ</button></div></div>`;
+};
+async function saveNightly(){ const ids=[...document.querySelectorAll('#nIds input:checked')].map(x=>x.value); await api('settings',{nightly:{enabled:$('#nEn').checked,time:$('#nTime').value,mode:$('#nMode').value,scope:$('#nScope').value,ids}}); toast('اتحفظ ✅'); }
+
+/* ---------- الحماية ---------- */
+R.protect = async () => {
+  const r = await api('protect'); await loadSettings(); const P = SET.settings.protect;
+  const nets = Object.entries(r.dhcp||{});
+  $('#page').innerHTML = `<div class="grid g2">
+   <div class="card"><h3>🔁 كشف اللوب</h3><div class="muted" style="margin-bottom:10px">كل فحص بيبص في سجل الكيرنل بتاع كل أكسس OpenWrt على رسايل اللوب (زي «own address as source»)، ولو ظهرت رسايل جديدة يبعتلك تنبيه باسم الأكسس.</div>
+    <label class="sw"><input type="checkbox" id="pLoop" ${P.loopEnabled?'checked':''} onchange="api('settings',{protect:{loopEnabled:this.checked}})"><i></i>تشغيل كشف اللوب</label>
+    ${(r.loops||[]).length? r.loops.map(l=>`<div class="al crit"><div style="flex:1"><b>${esc(l.name)}</b><div class="t ltr">${esc(l.ip)} — ${ago(l.at)}</div></div><button class="btn sm" onclick="clearLoop('${esc(l.id)}')">اتحلت</button></div>`).join('') : '<div class="empty"><div class="big">✅</div>مفيش لوب ظاهر</div>'}</div>
+   <div class="card"><h3>🛡️ DHCP الغريب <span class="sp"></span><button class="btn sm" onclick="dhcpNow(this)">افحص دلوقتي</button></h3>
+    <div class="muted" style="margin-bottom:10px">من أكسس واحد في كل رينج، البرنامج بيطلب DHCP ويشوف مين بيرد. لو ردّ سيرفر مش في القائمة المسموحة يبعتلك تنبيه فوراً. اتأكد إن المايكروتك (أو سيرفرك) في القائمة.</div>
+    <label class="sw"><input type="checkbox" ${P.dhcpEnabled?'checked':''} onchange="api('settings',{protect:{dhcpEnabled:this.checked}})"><i></i>فحص كل <input class="in" style="width:70px;display:inline-block;padding:3px 6px" value="${P.dhcpEveryMin}" onchange="api('settings',{protect:{dhcpEveryMin:Number(this.value)||10}})"> دقيقة</label>
+    <div style="margin:8px 0"><b>السيرفرات المسموحة:</b> ${P.allowedDhcp.length? P.allowedDhcp.map(s=>`<span class="tag ok ltr">${esc(s)} <a style="cursor:pointer" onclick="allowDhcp('${esc(s)}',true)">✕</a></span>`).join(' ') : '<span class="warn">القائمة فاضية — اضغط «مسموح» جنب سيرفرك تحت</span>'}</div>
+    ${nets.length? `<div class="tw" style="box-shadow:none"><table style="min-width:0"><thead><tr><th>الرينج</th><th>السيرفرات اللي ردت</th><th>آخر فحص</th></tr></thead><tbody>${nets.map(([n,x])=>`<tr><td class="ltr">${esc(n)}.x</td><td>${x.servers.length? x.servers.map(s=>`<span class="tag ${P.allowedDhcp.includes(s)?'ok':(P.allowedDhcp.length?'crit':'warn')} ltr">${esc(s)}</span> ${P.allowedDhcp.includes(s)?'':`<button class="btn sm" onclick="allowDhcp('${esc(s)}')">مسموح</button>`}`).join(' ') : '<span class="muted">محدش رد</span>'}</td><td>${ago(x.at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="muted">لسه مفيش فحص</div>'}</div></div>`;
+};
+async function dhcpNow(b){ b.disabled=true; b.textContent='بيفحص…'; await api('protect/dhcp-now',{}); R.protect(); }
+async function allowDhcp(s, remove){ await api('protect/allow',{server:s, remove}); R.protect(); }
+async function clearLoop(id){ await api('protect/clear-loop',{id}); R.protect(); }
+
+/* ---------- تليجرام ---------- */
+R.telegram = async () => {
+  await loadSettings(); const T = SET.settings.telegram, Rp = SET.settings.report;
+  const pv = await api('report/preview');
+  $('#page').innerHTML = `<div class="grid g2">
+   <div class="card"><h3>✈️ تنبيهات تليجرام</h3>
+    <label class="sw"><input type="checkbox" id="tEn" ${T.enabled?'checked':''}><i></i>تشغيل التنبيهات</label>
+    <label class="f"><span>Bot Token (من @BotFather)</span><input class="in ltr" id="tTok" value="${esc(T.token)}" placeholder="123456:ABC…"></label>
+    <label class="f"><span>Chat ID (رقمك أو رقم الجروب)</span><input class="in ltr" id="tChat" value="${esc(T.chatId)}"></label>
+    <div class="row"><label class="f"><span>ساعات هدوء من</span><input class="in" type="time" id="tQf" value="${esc(T.quietFrom)}"></label><label class="f"><span>لحد</span><input class="in" type="time" id="tQt" value="${esc(T.quietTo)}"></label></div>
+    <div class="muted" style="margin-bottom:10px">في ساعات الهدوء التحذيرات العادية مش بتتبعت، بس الحاجات الحرجة (جهاز وقع، لوب، DHCP غريب) بتتبعت دايماً.</div>
+    <div class="row"><button class="btn p" onclick="saveTg()">حفظ</button><button class="btn" onclick="testTg()">رسالة تجربة</button></div></div>
+   <div class="card"><h3>📊 تقرير الصبح + بوت الأوامر</h3>
+    <label class="sw"><input type="checkbox" id="rEn" ${Rp.enabled?'checked':''}><i></i>ابعت تقرير كل يوم الساعة <input class="in" type="time" id="rTime" value="${esc(Rp.time)}" style="width:120px;display:inline-block;padding:3px 6px"></label>
+    <label class="sw"><input type="checkbox" id="rBot" ${Rp.bot?'checked':''}><i></i>تشغيل بوت الأوامر (بيرد على الشات بتاعك بس)</label>
+    <div class="muted" style="margin:6px 0">الأوامر: <span class="ltr">/status /down /stuck /kick /wifi IP /reboot IP /report /scan</span></div>
+    <div class="row"><button class="btn p" onclick="saveRep()">حفظ</button><button class="btn" onclick="sendRep()">ابعت التقرير دلوقتي</button></div>
+    <h3 style="margin-top:16px">شكل التقرير</h3><div class="al info"><pre style="color:var(--tx)">${pv.text.replace(/<\/?[bi]>/g,'')}</pre></div></div></div>`;
+};
+async function saveTg(){ await api('settings',{telegram:{enabled:$('#tEn').checked,token:$('#tTok').value,chatId:$('#tChat').value,quietFrom:$('#tQf').value,quietTo:$('#tQt').value}}); toast('اتحفظ ✅'); }
+async function testTg(){ await saveTg(); const r = await api('telegram/test',{}); toast(r.ok?'الرسالة وصلت ✅':'فشل: '+r.error, 4000); }
+async function saveRep(){ await api('settings',{report:{enabled:$('#rEn').checked,time:$('#rTime').value,bot:$('#rBot').checked}}); toast('اتحفظ ✅'); }
+async function sendRep(){ const r = await api('report/send',{}); toast(r.ok?'اتبعت ✅':'فشل: '+r.error, 4000); }
+
+/* ---------- برمجة الأكسس ---------- */
+R.program = async () => {
+  await loadSettings(); const P = SET.settings.apProfile;
+  const D = ST.devices.filter(d=>d.os==='OpenWrt').sort((a,b)=>ipNum(a.ip)-ipNum(b.ip));
+  $('#page').innerHTML = `<div class="grid g2">
+   <div class="card"><h3>🪄 إعداداتك المفضلة</h3>
+    <div class="row"><label class="f"><span>SSID 2.4G</span><input class="in" id="pS24" value="${esc(P.ssid24)}"></label><label class="f"><span>SSID 5G</span><input class="in" id="pS5" value="${esc(P.ssid5)}"></label></div>
+    <div class="row"><label class="f"><span>باسورد الواي فاي (فاضي = مفتوحة زي ما هي)</span><input class="in ltr" id="pKey" value="${esc(P.key)}"></label><label class="f"><span>قناة 5G</span><input class="in ltr" id="pCh5" value="${esc(P.ch5)}"></label></div>
+    <div class="row"><label class="f"><span>br-lan ageing time (ثانية)</span><input class="in ltr" id="pAge" value="${esc(P.ageing)}"></label><label class="f"><span>قوة الإرسال dBm (فاضي = سيبها)</span><input class="in ltr" id="pTx" value="${esc(P.txpower)}"></label></div>
+    <label class="sw"><input type="checkbox" id="pIso" ${P.isolate?'checked':''}><i></i>Isolate Clients</label>
+    <label class="sw"><input type="checkbox" id="pDla" ${P.disassocLowAck?'checked':''}><i></i>Disassociate On Low Acknowledgement</label>
+    <div class="row"><button class="btn" onclick="progPreview()">شوف الأوامر</button><button class="btn" onclick="progSave()">حفظ كإعداد افتراضي</button></div>
+    <pre class="term hidden" id="progScript" style="margin-top:10px;min-height:0"></pre></div>
+   <div class="card"><h3>📋 اختار الأكسسات <span class="sp"></span><button class="btn sm" onclick="document.querySelectorAll('#pList input').forEach(x=>x.checked=true)">الكل</button></h3>
+    <div id="pList" style="max-height:360px;overflow:auto">${D.map(d=>`<label class="sw" style="margin:5px 0"><input type="checkbox" value="${esc(d.id)}" ${d.online?'':'disabled'}><i></i>${esc(lbl(d))} <span class="muted ltr">${esc(d.ip)}</span>${d.online?'':' <span class="crit">واقع</span>'}</label>`).join('') || '<div class="muted">مفيش أكسسات OpenWrt</div>'}</div>
+    <button class="btn p" style="margin-top:10px" onclick="progRun()">برمج المختار</button>
+    <div id="progRes" style="margin-top:10px"></div></div></div>`;
+};
+const progVals = () => ({ssid24:$('#pS24').value, ssid5:$('#pS5').value, key:$('#pKey').value, ch5:$('#pCh5').value, ageing:$('#pAge').value, txpower:$('#pTx').value, isolate:$('#pIso').checked, disassocLowAck:$('#pDla').checked});
+async function progPreview(){ const r = await api('program/preview',{profile:progVals()}); const p=$('#progScript'); p.textContent=r.script; p.classList.remove('hidden'); }
+async function progSave(){ await api('settings',{apProfile:progVals()}); toast('اتحفظ ✅'); }
+async function progRun(){
+  const ids=[...document.querySelectorAll('#pList input:checked')].map(x=>x.value); if(!ids.length) return toast('اختار أكسس الأول');
+  if(!await ask(`هتبرمج ${ids.length} أكسس بالإعدادات دي، والوايرلس هيعمل ريستارت سريع. تكمل؟`)) return;
+  $('#progRes').innerHTML='<div class="muted">بيبرمج…</div>';
+  const r = await api('program',{ids, profile:progVals()});
+  $('#progRes').innerHTML = r.ok ? r.results.map(x=>`<div class="${x.ok?'ok':'crit'}">${x.ok?'✅':'❌'} ${esc(x.name)}${x.ok?'':' — '+esc(x.out)}</div>`).join('') : `<div class="crit">${esc(r.error)}</div>`;
+}
+
+/* ---------- الترمينال والأوامر ---------- */
+const QUICK = [['شغال من','uptime'],['الرام','free'],['الواي فاي','iwinfo'],['آخر رسايل الكيرنل','dmesg | tail -30'],['جدول الـ MAC','brctl showmacs br-lan 2>/dev/null || bridge fdb show br br-lan'],['إعدادات الوايرلس','uci show wireless'],['الـ IP','ip addr'],['الـ ARP','cat /proc/net/arp']];
+const BULK = [['ريستارت الوايرلس','wifi reload 2>/dev/null || wifi'],['فحص شغال من','uptime'],['فحص الرام','free | grep Mem'],['قفل Beamforming','for s in $(uci show wireless | sed -n "s/^wireless\\.\\([^.=]*\\)=wifi-device$/\\1/p"); do uci set wireless.$s.mu_beamformer=0; uci set wireless.$s.su_beamformer=0; done; uci commit wireless; wifi reload'],['المساحة','df -h /overlay']];
+let termId = null;
+function termPick(id){ termId=id; const s=$('#tDev'); if(s) s.value=id; }
+R.tools = async () => {
+  const D = [...ST.devices].filter(d=>d.online).sort((a,b)=>ipNum(a.ip)-ipNum(b.ip));
+  const opts = D.map(d=>`<option value="${esc(d.id)}">${esc(lbl(d))} — ${esc(d.ip)}</option>`).join('');
+  const bk = DEMO ? {files:[]} : await api('backups').catch(()=>({files:[]}));
+  $('#page').innerHTML = `<div class="grid g2">
+   <div class="card"><h3>💻 ترمينال SSH</h3>
+    <select class="in" id="tDev" onchange="termId=this.value" style="margin-bottom:8px">${opts}</select>
+    <div class="filters">${QUICK.map(([t,c])=>`<button class="btn sm" onclick="$('#tCmd').value=${esc(JSON.stringify(c))};runTerm()">${t}</button>`).join('')}</div>
+    <div class="row" style="margin-bottom:8px"><input class="in ltr" id="tCmd" placeholder="اكتب الأمر واضغط Enter" onkeydown="if(event.key==='Enter')runTerm()" style="flex:4"><button class="btn p" style="flex:0" onclick="runTerm()">تشغيل</button><button class="btn" style="flex:0" onclick="$('#tOut').textContent=''">مسح</button></div>
+    <pre class="term" id="tOut"></pre></div>
+   <div class="card"><h3>📦 أوامر جماعية</h3>
+    <div class="filters"><button class="btn sm" onclick="bulkSel('all')">كل الشغالين</button><button class="btn sm" onclick="bulkSel('OpenWrt')">OpenWrt</button><button class="btn sm" onclick="bulkSel('airOS')">Ubiquiti</button><button class="btn sm" onclick="bulkSel('DD-WRT')">DD-WRT</button><button class="btn sm" onclick="bulkSel('none')">ولا حاجة</button></div>
+    <div id="bList" style="max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 10px;margin-bottom:8px">${D.map(d=>`<label class="sw" style="margin:3px 0"><input type="checkbox" value="${esc(d.id)}" data-os="${esc(d.os||'')}"><i></i>${esc(lbl(d))} <span class="muted ltr">${esc(d.ip)}</span></label>`).join('')}</div>
+    <div class="filters">${BULK.map(([t,c])=>`<button class="btn sm" onclick="$('#bCmd').value=${esc(JSON.stringify(c))}">${t}</button>`).join('')}<button class="btn sm" onclick="bulkPass()">تغيير باسورد root للكل</button></div>
+    <textarea class="in" id="bCmd" placeholder="الأمر اللي هيتنفذ على كل الأجهزة المختارة"></textarea>
+    <button class="btn p" style="margin-top:8px" onclick="runBulk()">نفّذ على المختار</button>
+    <div id="bRes" style="margin-top:10px;max-height:300px;overflow:auto"></div></div>
+   <div class="card"><h3>💾 باك أب الإعدادات <span class="sp"></span><button class="btn sm p" onclick="doBackup(this)">باك أب لكل الـ OpenWrt</button></h3>
+    <div class="muted" style="margin-bottom:8px">بياخد نسخة من إعدادات كل أكسس (uci export) وبيحفظها على السيرفر.</div>
+    ${(bk.files||[]).slice(0,40).map(f=>`<div class="row" style="justify-content:space-between;margin:4px 0"><span class="ltr" style="font-size:12px">${esc(f.f)}</span><a class="btn sm" style="flex:0" href="/api/backups/download?f=${encodeURIComponent(f.f)}">تحميل</a></div>`).join('') || '<div class="muted">مفيش نسخ لسه</div>'}</div></div>`;
+  if(termId) termPick(termId); else termId = $('#tDev')?.value;
+};
+async function runTerm(){
+  const cmd=$('#tCmd').value.trim(); if(!cmd) return; const id=$('#tDev').value; const o=$('#tOut');
+  o.textContent += `\n$ ${cmd}\n`; $('#tCmd').value='';
+  const r = await api('exec',{id,cmd}); o.textContent += r.ok ? r.out : ('خطأ: '+r.error+'\n'); o.scrollTop=o.scrollHeight;
+}
+function bulkSel(k){ document.querySelectorAll('#bList input').forEach(x=>x.checked = k==='all' || x.dataset.os===k); }
+let newRootPass = null;
+async function bulkPass(){ const p = await ask('الباسورد الجديد لـ root (هيتطبق على كل الأجهزة المختارة):', true); if(!p) return; newRootPass=p; const q = "'" + p.replace(/'/g, "'\\''") + "'"; $('#bCmd').value = `printf '%s\\n%s\\n' ${q} ${q} | passwd root`; }
+async function runBulk(){
+  const ids=[...document.querySelectorAll('#bList input:checked')].map(x=>x.value); const cmd=$('#bCmd').value.trim();
+  if(!ids.length||!cmd) return toast('اختار أجهزة واكتب أمر');
+  if(!await ask(`هتنفذ الأمر على ${ids.length} جهاز. تكمل؟`)) return;
+  $('#bRes').innerHTML='<div class="muted">بينفذ…</div>';
+  const isPass = newRootPass && cmd.includes('passwd root');
+  const r = await api('bulk',{ids,cmd,newRootPass: isPass?newRootPass:undefined}); newRootPass=null;
+  const byId = Object.fromEntries(ST.devices.map(d=>[d.id,d]));
+  $('#bRes').innerHTML = r.ok ? r.results.map(x=>`<details style="margin:4px 0"><summary class="${x.ok?'ok':'crit'}">${x.ok?'✅':'❌'} ${esc(lbl(byId[x.id]))}</summary><pre class="term" style="min-height:0">${esc(x.out)}</pre></details>`).join('') : `<div class="crit">${esc(r.error)}</div>`;
+}
+async function doBackup(b){ b.disabled=true; b.textContent='بياخد باك أب…'; const r = await api('backup',{}); toast(`اتعمل باك أب لـ ${r.results.filter(x=>x.ok).length} جهاز ✅`); R.tools(); }
+
+/* ---------- الاشتراكات ---------- */
+R.subs = async () => {
+  const r = DEMO ? mockOwner() : await api('owner');
+  if(!r.ok) return $('#page').innerHTML = `<div class="card empty">${esc(r.error)}</div>`;
+  $('#page').innerHTML = `<div class="grid g2">
+   <div class="card"><h3>➕ عميل جديد / تعديل</h3>
+    <div class="muted" style="margin-bottom:10px">العميل بيبعتلك «كود الجهاز» اللي بيظهرله في شاشة التفعيل. حطه هنا واحفظ، والبرنامج عنده هيتفعّل في خلال دقايق. ولو عايز توقفه، شيل علامة «مفعّل».</div>
+    <label class="f"><span>كود الجهاز</span><input class="in ltr" id="cId" placeholder="MS-XXXXXXXX"></label>
+    <div class="row"><label class="f"><span>اسم العميل / الشبكة</span><input class="in" id="cName"></label><label class="f"><span>واتساب</span><input class="in ltr" id="cPhone"></label></div>
+    <div class="row"><label class="f"><span>ينتهي في (فاضي = مفتوح)</span><input class="in" type="date" id="cExp"></label><label class="sw" style="margin-top:18px"><input type="checkbox" id="cAct" checked><i></i>مفعّل</label></div>
+    <label class="f"><span>ملاحظات</span><input class="in" id="cNotes"></label>
+    <button class="btn p" onclick="saveCust()">حفظ ورفع</button>
+    <h3 style="margin-top:18px">⚙️ الربط مع GitHub</h3>
+    <div class="muted" style="margin-bottom:8px">البرنامج عند العملاء بيقرا ملف <span class="ltr">licenses.json</span> من الريبو ده. محتاج Token فيه صلاحية Contents: Read & Write على الريبو.</div>
+    <label class="f"><span>الريبو</span><input class="in ltr" id="gRepo" value="${esc(r.repo)}"></label>
+    <label class="f"><span>GitHub Token ${r.hasToken?'<span class="ok">(متسجل ✓)</span>':''}</span><input class="in ltr" id="gTok" placeholder="${r.hasToken?'سيبه فاضي علشان يفضل زي ما هو':'github_pat_…'}"></label>
+    <button class="btn" onclick="saveGh()">حفظ</button></div>
+   <div class="card"><h3>👥 العملاء (${r.customers.length})</h3>
+    <div class="tw" style="box-shadow:none"><table style="min-width:0"><thead><tr><th>العميل</th><th>الكود</th><th>الحالة</th><th></th></tr></thead><tbody>
+    ${r.customers.map((c,i)=>{ const exp = c.expires && new Date(c.expires)<new Date(); return `<tr><td><b>${esc(c.name)}</b><div class="sub">${esc(c.phone)}</div></td><td class="ltr">${esc(c.id)}</td><td>${!c.active?'<span class="tag crit">موقوف</span>':exp?'<span class="tag warn">منتهي</span>':'<span class="tag ok">مفعّل</span>'}${c.expires?`<div class="sub">${esc(c.expires)}</div>`:''}</td>
+     <td><button class="btn sm" onclick='editCust(${JSON.stringify(c).replace(/'/g,"&#39;")})'>تعديل</button> <button class="btn sm ${c.active?'d':''}" onclick='toggleCust(${JSON.stringify(c).replace(/'/g,"&#39;")})'>${c.active?'إيقاف':'تشغيل'}</button></td></tr>`; }).join('') || '<tr><td colspan="4" class="empty">مفيش عملاء لسه</td></tr>'}
+    </tbody></table></div></div></div>`;
+};
+function editCust(c){ $('#cId').value=c.id; $('#cName').value=c.name; $('#cPhone').value=c.phone||''; $('#cExp').value=c.expires||''; $('#cAct').checked=c.active; $('#cNotes').value=c.notes||''; window.scrollTo(0,0); }
+async function saveCust(){ const r = await api('owner',{customer:{id:$('#cId').value,name:$('#cName').value,phone:$('#cPhone').value,expires:$('#cExp').value,active:$('#cAct').checked,notes:$('#cNotes').value}}); toast(r.pushed?'اتحفظ واترفع على GitHub ✅':(r.ok?'اتحفظ، بس الرفع فشل: '+(r.error||''):r.error), 4500); R.subs(); }
+async function toggleCust(c){ const r = await api('owner',{customer:{...c,active:!c.active}}); toast(r.pushed?'تم ✅':'اتحفظ، بس الرفع فشل: '+(r.error||''), 4000); R.subs(); }
+async function saveGh(){ await api('owner',{repo:$('#gRepo').value, githubToken:$('#gTok').value||undefined}); toast('اتحفظ ✅'); R.subs(); }
+
+/* ---------- الإعدادات ---------- */
+R.settings = async () => {
+  await loadSettings(); const S = SET.settings;
+  setTimeout(async()=>{ showUpd(DEMO?{version:'1.0.0',status:'uptodate'}:await api('update')); },0);
+  $('#page').innerHTML = `<div class="grid g2">
+   <div class="card"><h3>🌐 الشبكة والفحص</h3>
+    <label class="f"><span>اسم الشبكة</span><input class="in" id="sName" value="${esc(S.networkName)}"></label>
+    <label class="f"><span>رينجات الأكسسات (سطر لكل رينج) — مثال: 192.168.90.2-254 أو 192.168.15.0/24</span><textarea class="in" id="sRanges">${esc(S.ranges.join('\n'))}</textarea></label>
+    <div class="row"><label class="f"><span>الفحص كل (ثانية)</span><input class="in ltr" id="sInt" value="${S.intervalSec}"></label><label class="f"><span>الإشارة الضعيفة أقل من (dBm)</span><input class="in ltr" id="sWeak" value="${S.weakSignal}"></label></div>
+    <div class="row"><label class="f"><span>أقصى حمل للمعالج</span><input class="in ltr" id="sLoad" value="${S.maxLoad}"></label><label class="f"><span>أقصى رام %</span><input class="in ltr" id="sMem" value="${S.maxMemPct}"></label></div>
+    <div class="row"><label class="f"><span>العميل يعتبر معلّق لو مفيش داتا من (ثانية)</span><input class="in ltr" id="sIdle" value="${S.stuck.idleSec}"></label></div>
+    <label class="sw"><input type="checkbox" id="sAuto" ${S.stuck.autoKick?'checked':''}><i></i>افصل العميل المعلّق على أكتر من أكسس أوتوماتيك</label>
+    <button class="btn p" onclick="saveNet()">حفظ</button></div>
+   <div class="card"><h3>🔑 باسوردات SSH للأجهزة</h3>
+    <div class="muted" style="margin-bottom:8px">البرنامج بيجربهم بالترتيب على كل جهاز، ويفتكر الصح. الباسوردات بتتحفظ متشفرة.</div>
+    <div id="credList">${S.creds.map((c,i)=>credRow(c,i)).join('')}</div>
+    <div class="row"><button class="btn" onclick="$('#credList').insertAdjacentHTML('beforeend',credRow({user:'root',pass:''},Date.now()))">+ باسورد</button><button class="btn p" onclick="saveCreds()">حفظ</button></div>
+    <h3 style="margin-top:18px">🔌 المايكروتك (قراءة بس)</h3>
+    <div class="muted" style="margin-bottom:8px">البرنامج بيقرا البورتات والـ ARP بس، ومش بيعدّل أي حاجة. يُفضّل تعمل يوزر من جروب <b>read</b>.</div>
+    <label class="sw"><input type="checkbox" id="mEn" ${S.mikrotik.enabled?'checked':''}><i></i>تشغيل القراءة من المايكروتك</label>
+    <div class="row"><label class="f"><span>IP</span><input class="in ltr" id="mHost" value="${esc(S.mikrotik.host)}"></label><label class="f"><span>بورت API</span><input class="in ltr" id="mPort" value="${S.mikrotik.port}"></label></div>
+    <div class="row"><label class="f"><span>يوزر</span><input class="in ltr" id="mUser" value="${esc(S.mikrotik.user)}"></label><label class="f"><span>باسورد</span><input class="in ltr" type="password" id="mPass" value="${esc(S.mikrotik.pass)}"></label></div>
+    <button class="btn p" onclick="saveMt()">حفظ</button></div>
+   <div class="card"><h3>⬆️ التحديث الأوتوماتيك</h3>
+    <div class="muted" style="margin-bottom:8px">البرنامج بيشيّك على GitHub كل نص ساعة، ولو فيه نسخة جديدة بينزّلها ويعيد تشغيل نفسه لوحده.</div>
+    <div id="updBox" class="muted">…</div>
+    <button class="btn" style="margin-top:8px" onclick="checkUpd(this)">شيّك على تحديث دلوقتي</button></div>
+   <div class="card"><h3>🎨 المظهر</h3>
+    <div class="row"><button class="btn" onclick="applyTheme('dark');localStorage.setItem('msn_theme','dark')">🌙 غامق</button><button class="btn" onclick="applyTheme('light');localStorage.setItem('msn_theme','light')">☀️ فاتح</button></div>
+    <h3 style="margin-top:18px">🔒 حسابي</h3>
+    <label class="f"><span>كلمة مرور جديدة</span><input class="in" type="password" id="myPass"></label><button class="btn" onclick="changeMy()">تغيير</button></div>
+   <div class="card"><h3>👷 الفنيين والمستخدمين</h3>
+    <div class="muted" style="margin-bottom:8px">الفني بيشوف اللوحة ويستخدم الأدوات، بس مش بيدخل الإعدادات ولا الاشتراكات.</div>
+    ${SET.users.map(u=>`<div style="display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap"><span style="flex:1;min-width:0"><b>${esc(u.name)}</b> <span class="muted ltr">@${esc(u.username)}</span> <span class="tag ${u.role==='admin'?'acc':''}">${u.role==='admin'?'أدمن':'فني'}</span>${u.disabled?' <span class="tag crit">موقوف</span>':''}</span>
+      <span style="white-space:nowrap"><button class="btn sm" onclick="userToggle(${u.id},${!u.disabled})">${u.disabled?'تشغيل':'إيقاف'}</button> <button class="btn sm d" onclick="userDel(${u.id})">مسح</button></span></div>`).join('')}
+    <div class="row" style="margin-top:10px"><input class="in" id="uName" placeholder="الاسم"><input class="in ltr" id="uUser" placeholder="اسم الدخول"></div>
+    <div class="row" style="margin-top:8px"><input class="in ltr" id="uWa" placeholder="واتساب"><input class="in" type="password" id="uPass" placeholder="كلمة المرور"><select class="in" id="uRole"><option value="tech">فني</option><option value="admin">أدمن</option></select></div>
+    <button class="btn p" style="margin-top:8px" onclick="userAdd()">إضافة</button></div></div>
+   <div class="credit" style="margin-top:20px">M saeed Network ${esc(ST.version||'')} — برمجة المبرمج محمد سعيد — <a href="https://wa.me/201123840671" target="_blank">01123840671</a></div>`;
+};
+const UPDS = {idle:'لسه ماشيّكش', checking:'بيشيّك…', uptodate:'✅ عندك آخر نسخة', available:'في نسخة جديدة', downloading:'بينزّل التحديث…', restarting:'اتحدث، وبيعيد التشغيل…', error:'مقدرش يشيّك'};
+function showUpd(u){ const b=$('#updBox'); if(!b) return; b.innerHTML = `النسخة الحالية: <b class="ltr">${esc(u.version||'')}</b>${u.latest?` — آخر نسخة: <b class="ltr">${esc(u.latest)}</b>`:''}<br>${esc(UPDS[u.status]||u.status)}${u.error?` <span class="crit">(${esc(u.error)})</span>`:''}${u.checkedAt?` <span class="muted">${ago(u.checkedAt)}</span>`:''}`; if(u.status==='restarting') setTimeout(()=>location.reload(), 8000); }
+async function checkUpd(b){ b.disabled=true; const u = DEMO?{version:'1.0.0',latest:'1.0.0',status:'uptodate',checkedAt:Date.now()}:await api('update',{}); showUpd(u); b.disabled=false; }
+const credRow = (c,i) => `<div class="row cred" style="margin-bottom:6px"><input class="in ltr" value="${esc(c.user)}" placeholder="user"><input class="in ltr" type="password" value="${esc(c.pass)}" placeholder="password"><button class="btn sm d" style="flex:0" onclick="this.parentNode.remove()">✕</button></div>`;
+async function saveNet(){ await api('settings',{networkName:$('#sName').value, ranges:$('#sRanges').value.split('\n'), intervalSec:Number($('#sInt').value), weakSignal:Number($('#sWeak').value), maxLoad:Number($('#sLoad').value), maxMemPct:Number($('#sMem').value), stuck:{idleSec:Number($('#sIdle').value)||300, autoKick:$('#sAuto').checked}}); toast('اتحفظ ✅ — اضغط «فحص الآن»'); refresh(); }
+async function saveCreds(){ const creds=[...document.querySelectorAll('.cred')].map(r=>{ const [u,p]=r.querySelectorAll('input'); return {user:u.value.trim(), pass:p.value}; }); await api('settings',{creds}); toast('اتحفظ ✅'); }
+async function saveMt(){ await api('settings',{mikrotik:{enabled:$('#mEn').checked,host:$('#mHost').value,port:$('#mPort').value,user:$('#mUser').value,pass:$('#mPass').value}}); toast('اتحفظ ✅'); }
+async function changeMy(){ const r = await api('me/password',{password:$('#myPass').value}); toast(r.ok?'اتغيرت ✅':r.error); }
+async function userAdd(){ const r = await api('users',{name:$('#uName').value, username:$('#uUser').value.trim(), wa:$('#uWa').value, password:$('#uPass').value, role:$('#uRole').value}); toast(r.ok?'اتضاف ✅':r.error); R.settings(); }
+async function userToggle(id,dis){ await api('users',{id,disabled:dis}); R.settings(); }
+async function userDel(id){ if(!await ask('تمسح المستخدم؟')) return; const r = await api('users',{id,delete:true}); if(!r.ok) toast(r.error); R.settings(); }
+
+/* =====================================================================
+   وضع العرض (لما الصفحة تتفتح من غير سيرفر) — بيانات تجريبية
+   ===================================================================== */
+let MOCK = null;
+function mkMock(){
+  const rnd = (a,b)=>Math.round(a+Math.random()*(b-a)); const devs = {}; let n=0;
+  const mac = i => 'aa:bb:cc:'+[(i>>8)&255,i&255,7].map(x=>x.toString(16).padStart(2,'0')).join(':');
+  const add = (ip, name, parent, link, extra={}) => { const id='d'+(++n); devs[id] = {id, ip, mac:mac(n), hostname:name, os:'OpenWrt', model:['KM08-708H','KM06-704H','JMS G500'][n%3], firmware:'OpenWrt 23.05.5 MS Air', online:true, uptime:rnd(3000,900000), load:+(Math.random()*1.2).toFixed(2), mem:{totalMb:121,usedPct:rnd(35,70)}, parentId:parent, linkType:link, linkSignal: link==='lan'?null:rnd(-78,-55), parentProof: link==='lan'?null:'wireless', radios:[{ifname:'phy0-ap0',band:'2.4G',ssid:'M saeed',channel:[1,6,11][n%3],txpower:20,signal:rnd(-70,-50),noise:rnd(-96,-88),stations:[]},{ifname:'phy1-ap0',band:'5G',ssid:'M saeed 5G',channel:[36,44,149][n%3],txpower:23,signal:rnd(-72,-52),noise:-95,stations:[]}], ...extra}; return id; };
+  const r1 = add('192.168.15.2','برج السنترال',null,'lan',{role:'tx'});
+  const a = add('192.168.15.3','شارع المدرسة',r1,'lan');
+  const b = add('192.168.15.4','شارع المدرسة 2',a,'lan');
+  add('192.168.15.5','آخر المدرسة',b,'lan');
+  const r2 = add('192.168.90.2','برج الجامع',null,'lan',{role:'tx'});
+  const c = add('192.168.90.3','طبق الكوبري',r2,'w5',{role:'rx'});
+  add('192.168.90.4','الكوبري 1',c,'lan'); add('192.168.90.5','الكوبري 2',c,'lan');
+  const dd = add('192.168.90.6','طبق العزبة',r2,'w5',{role:'rx',linkSignal:-79});
+  add('192.168.90.7','العزبة',dd,'lan');
+  const x = add('192.168.40.2','السوق',null,'lan'); const y = add('192.168.40.3','السوق 2',x,'lan');
+  devs[y].online=false; devs[y].downSince=Date.now()-1800e3; devs[y].uptime=null;
+  add('192.168.60.2','المحطة',null,'lan',{os:'airOS',model:'LiteBeam 5AC',firmware:'WA.v8.7.11'});
+  for(const d of Object.values(devs)) if(d.online){ for(const r of d.radios) for(let i=0;i<rnd(2,12);i++) r.stations.push({mac:'5c:'+[1,2,3,4,5].map(()=>rnd(16,255).toString(16)).join(':'), signal:rnd(-85,-45), connected:rnd(60,20000), inactiveMs:rnd(0,9000)}); d.clients=d.radios.reduce((s,r)=>s+r.stations.length,0); }
+  for(const d of Object.values(devs)){ let h=d.online?100:0; d.issues=[]; if(d.linkSignal!=null && d.linkSignal<-75){ h-=25; d.issues.push({lvl:'crit',t:`إشارة الربط ضعيفة ${d.linkSignal} dBm`}); } if(d.mem.usedPct>65){ h-=10; d.issues.push({lvl:'warn',t:`الرام ${d.mem.usedPct}%`}); } d.health=h; }
+  const now=Date.now();
+  const alerts=[{id:'a1',at:now-1800e3,lvl:'crit',kind:'down',deviceId:y,title:'السوق 2 واقع 🔴',body:'192.168.40.3',ack:false},
+   {id:'a2',at:now-3600e3,lvl:'warn',kind:'weak',deviceId:dd,title:'إشارة ربط ضعيفة: طبق العزبة',body:'-79 dBm',ack:false},
+   {id:'a3',at:now-7200e3,lvl:'crit',kind:'down',deviceId:a,title:'شارع المدرسة واقع 🔴',body:'192.168.15.3\nوقع معاه 2 جهاز وراه: شارع المدرسة 2، آخر المدرسة',ack:true},
+   {id:'a4',at:now-7000e3,lvl:'ok',kind:'up',deviceId:a,title:'شارع المدرسة رجع شغال ✅',body:'كان واقع من 3.3 د',ack:true}];
+  const stuck=[{mac:'5c:aa:12:34:56:78',apId:a,ifname:'phy0-ap0',band:'2.4G',signal:-82,reason:'dup',reasonAr:'ظاهر على 2 أكسس في نفس الوقت',activeOn:b},{mac:'5c:bb:99:10:20:30',apId:c,ifname:'phy1-ap0',band:'5G',signal:-80,reason:'idle',reasonAr:'مفيش أي داتا من 7.5 د'}];
+  return {devs, alerts, stuck, settings:{networkName:'شبكة M saeed (عرض)', ranges:['192.168.15.2-254','192.168.90.2-254','192.168.40.2-254','192.168.60.0/24'], creds:[{user:'root',pass:'••••'}], intervalSec:120, weakSignal:-75, maxLoad:2.5, maxMemPct:88,
+    telegram:{enabled:true,token:'••••',chatId:'123456789',quietFrom:'00:00',quietTo:'07:00'}, mikrotik:{enabled:false,host:'10.0.0.1',port:8728,user:'',pass:''}, stuck:{idleSec:300,autoKick:false}, nightly:{enabled:true,time:'04:00',mode:'wifi',scope:'all',ids:[]},
+    protect:{dhcpEnabled:true,dhcpEveryMin:10,allowedDhcp:['192.168.15.1'],loopEnabled:true}, report:{enabled:true,time:'08:00',bot:true}, apProfile:{ssid24:'M saeed',ssid5:'M saeed 5G',key:'',ageing:10,isolate:true,disassocLowAck:false,ch5:36,txpower:''}},
+    users:[{id:1,username:'admin',name:'المبرمج محمد سعيد',role:'admin'},{id:2,username:'tech1',name:'فني الصيانة',role:'tech'}],
+    customers:[{id:'MS-1A2B3C4D',name:'شبكة النور',phone:'010xxxxxxx',active:true,expires:'2027-03-01'},{id:'MS-99FF00AA',name:'شبكة الأمل',phone:'011xxxxxxx',active:false,expires:''}]};
+}
+function mockSettings(){ return {settings:MOCK.settings, users:MOCK.users}; }
+function mockOwner(){ return {ok:true, repo:'sm0902556-sketch/msaeed-network', hasToken:true, customers:MOCK.customers}; }
+async function mockApi(path, body){
+  if(!MOCK) MOCK = mkMock();
+  const D = Object.values(MOCK.devs);
+  if(path==='state'){ const on=D.filter(d=>d.online).length; return {ok:true, networkName:MOCK.settings.networkName, scanning:false, scanProgress:{done:0,total:0}, lastScan:Date.now()-40e3, weakSignal:-75, version:'1.0.0 (عرض)',
+    stats:{total:D.length, online:on, offline:D.length-on, clients:D.reduce((a,d)=>a+(d.clients||0),0), health:Math.round(D.reduce((a,d)=>a+d.health,0)/D.length), alerts:MOCK.alerts.filter(a=>!a.ack&&a.lvl!=='ok').length, stuck:MOCK.stuck.length},
+    devices:D, mikrotik:{name:'MikroTik-Core', cpu:12, uptime:'3w2d', ports:[{name:'ether1',running:true,rxMbps:310,txMbps:22},{name:'ether2',running:true,rxMbps:120,txMbps:9},{name:'ether3',running:false},{name:'sfp1',running:true,rxMbps:450,txMbps:40}]}, alerts:MOCK.alerts}; }
+  if(path.startsWith('history')){ const rows=[]; for(let t=Date.now()-86400e3;t<Date.now();t+=1800e3) rows.push([t, Math.random()>.04?1:0, .3, 50, Math.round(10+Math.sin(t/7e6)*8+Math.random()*4), -65]); return {ok:true, rows}; }
+  if(path==='stuck') return {ok:true, list:MOCK.stuck};
+  if(path==='stuck/kick'){ MOCK.stuck = body.all?[]:MOCK.stuck.filter(s=>s.mac!==body.mac); return {ok:true, results:[{ok:true}]}; }
+  if(path==='protect') return {ok:true, loops:[{id:'d3',name:'شارع المدرسة 2',ip:'192.168.15.4',at:Date.now()-600e3}], dhcp:{'192.168.15':{at:Date.now()-300e3,servers:['192.168.15.1']},'192.168.90':{at:Date.now()-300e3,servers:['192.168.90.1','192.168.90.77']}}};
+  if(path==='report/preview') return {ok:true, text:'📊 تقرير الصبح — شبكة M saeed\nالأجهزة: 13/14 شغال — العملاء دلوقتي: 186\n🔴 واقع دلوقتي: السوق 2\nآخر 24 ساعة: 2 وقعة، 1 ريستارت\n📶 أضعف إشارات ربط:\n• طبق العزبة: -79 dBm\n🧲 عملاء معلّقين دلوقتي: 2\nM saeed Network — المبرمج محمد سعيد'};
+  if(path==='program/preview') return {ok:true, script:'# (نسخة العرض) الأوامر بتتولد من السيرفر\nuci set wireless.@wifi-iface[0].ssid=\''+(body.profile.ssid24||'')+'\'\n…\nwifi reload'};
+  if(path==='restart' && !body.confirm){ const kids=D.filter(d=>d.parentId===body.id).map(lbl); return {ok:true, needConfirm:true, kids}; }
+  if(path==='exec') return {ok:true, out:'(نسخة العرض — الأوامر بتشتغل لما تشغّل السيرفر على شبكتك)\n'};
+  if(path==='device'){ const d=MOCK.devs[body.id]; Object.assign(d,{customName:body.customName,linkType:body.linkType,role:body.role,hidden:body.hidden}); if(body.parentId!==undefined){ d.parentId=body.parentId; d.parentLocked=!!body.parentId; } return {ok:true}; }
+  if(path==='alerts/ack'){ MOCK.alerts.forEach(a=>{ if(!body.id||a.id===body.id) a.ack=true; }); return {ok:true}; }
+  if(path==='settings' && body){ for(const k of Object.keys(body)) if(typeof body[k]==='object' && !Array.isArray(body[k]) && MOCK.settings[k]) Object.assign(MOCK.settings[k], body[k]); else MOCK.settings[k]=body[k]; return {ok:true}; }
+  if(path==='owner' && body?.customer){ const c=body.customer, i=MOCK.customers.findIndex(x=>x.id===c.id); if(i>=0) MOCK.customers[i]={...MOCK.customers[i],...c}; else MOCK.customers.push(c); return {ok:true,pushed:true}; }
+  if(path==='bulk') return {ok:true, results:body.ids.map(id=>({id,ok:true,out:'(نسخة العرض)'}))};
+  if(path==='program') return {ok:true, results:body.ids.map(id=>({id,name:lbl(MOCK.devs[id]),ok:true}))};
+  if(path==='telegram/test'||path==='report/send') return {ok:true};
+  return {ok:true};
+}
+
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if(h && h!==PAGE && $('#appView') && !$('#appView').classList.contains('hidden')) go(h); });
+boot();
+</script>
+</body>
+</html>

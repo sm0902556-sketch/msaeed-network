@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <!-- شبكة: برج وموجات -->
+  <path android:fillColor="#1A1300" android:pathData="M52,40h4v34h-4z"/>
+  <path android:fillColor="#1A1300" android:pathData="M54,36m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0"/>
+  <path android:strokeColor="#1A1300" android:strokeWidth="4" android:fillColor="#00000000" android:pathData="M42,26 A17,17 0 0 0 42,46"/>
+  <path android:strokeColor="#1A1300" android:strokeWidth="4" android:fillColor="#00000000" android:pathData="M66,26 A17,17 0 0 1 66,46"/>
+  <path android:fillColor="#1A1300" android:pathData="M40,74h28v6h-28z"/>
+</vector>
