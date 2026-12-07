@@ -1,7 +1,7 @@
 name: M saeed Core - Build APK
 on:
   push:
-    paths: ['core/app/**', 'core/*.gradle', 'core/public/**', '.github/workflows/core-android.yml']
+    paths: ['core/app/**', 'core/*.gradle', '.github/workflows/core-android.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -20,7 +20,12 @@ jobs:
           mkdir -p app/src/main/assets/www
           cp public/index.html public/engine.js public/manifest.json public/icon.svg app/src/main/assets/www/
           node -e "console.log(require('./package.json').version)" > app/src/main/assets/www/www.version
+      - name: التوقيع الثابت (من أسرار الريبو)
+        env: { KS: "${{ secrets.CORE_KEYSTORE_B64 }}" }
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > app/msaeed-core.keystore; echo "توقيع ثابت ✅"; else echo "::warning::مفيش CORE_KEYSTORE_B64 — التوقيع هيتغير كل مرة"; fi
       - run: gradle assembleDebug --no-daemon
+        env: { CORE_KS_PASS: "${{ secrets.CORE_KS_PASS }}" }
       - run: |
           mkdir -p dist
           VER=$(grep versionName app/build.gradle | sed 's/.*"\(.*\)".*/\1/')
