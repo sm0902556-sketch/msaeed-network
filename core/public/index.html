@@ -129,12 +129,12 @@ async function boot() {
   window._defLogin = !!h.defaultLogin;
   try { const m = await api('me'); if (m.ok) { ME = m.user; return start(); } } catch {}
 }
-const credit = () => `<div class="credit">M saeed Core ${esc(ST?.version || '')} — M saeed<br><a href="https://wa.me/201123840671" target="_blank">واتساب 01123840671</a>${window.MSC ? `<br><a style="cursor:pointer" onclick="MSC.changeServer()">${LOCAL ? 'تغيير طريقة التشغيل' : 'تغيير عنوان الكمبيوتر'}</a>` : ''}</div>`;
+const credit = () => `<div class="credit">M saeed Core ${esc(ST?.version || '')} — تصميم أبو جاسر<br><a href="https://wa.me/201123840671" target="_blank">واتساب 01123840671</a>${window.MSC ? `<br><a style="cursor:pointer" onclick="MSC.changeServer()">${LOCAL ? 'تغيير طريقة التشغيل' : 'تغيير عنوان الكمبيوتر'}</a>` : ''}</div>`;
 const loginHead = sub => `<div style="text-align:center;margin-bottom:14px"><div class="logo" style="margin:0 auto 10px;width:60px;height:60px;font-size:20px">MS</div><h2 style="margin:0;direction:ltr">M saeed Core</h2><div class="muted sm">${sub}</div></div>`;
 function showSetup() {
   $('#root').innerHTML = `<div class="login"><div class="card">${loginHead('أول تشغيل — اعمل حساب المدير')}
   <label class="f">اسم الشبكة</label><input id="nn" value="شبكة M saeed">
-  <label class="f">الاسم</label><input id="nm" value="M saeed">
+  <label class="f">الاسم</label><input id="nm" value="المدير">
   <label class="f">اسم المستخدم</label><input id="un" class="ltr" style="direction:ltr">
   <label class="f">كلمة السر (6 على الأقل)</label><input id="pw" type="password">
   <button class="btn p" style="width:100%;margin-top:14px" onclick="doSetup()">ابدأ</button></div>${credit()}</div>`;
@@ -183,7 +183,7 @@ function render() {
   const bot = BOT.map(k => { const p = pageInfo(k); return `<button class="${PAGE === k ? 'on' : ''}" onclick="go('${k}')"><span class="ic">${p.ic}</span>${p.name.split(' ')[0]}${badge(k)}</button>`; }).join('') + `<button onclick="document.body.classList.add('drawer')"><span class="ic">☰</span>المزيد</button>`;
   $('#root').innerHTML = `<div class="app"><nav class="side"><div class="brand"><div class="logo">MS</div><div><b>M saeed Core</b><small>${esc(ST.network)}</small></div></div>${side}
   <div class="nsec">الجهاز ده</div><button class="nv" id="sndSide" onclick="muteMenu()"><span class="ic">${isMuted() ? '🔇' : '🔊'}</span>${isMuted() ? muteText() : 'الصوت شغال'}</button><button class="nv" onclick="toggleTheme()"><span class="ic">🌓</span>${document.documentElement.classList.contains('light') ? 'الوضع الداكن' : 'الوضع الفاتح'}</button>
-  <div class="credit" style="margin-top:10px">M saeed<br><a href="https://wa.me/201123840671" target="_blank">01123840671</a></div></nav>
+  <div class="credit" style="margin-top:10px">تصميم أبو جاسر<br><a href="https://wa.me/201123840671" target="_blank">01123840671</a></div></nav>
   <div class="backdrop" onclick="document.body.classList.remove('drawer')"></div><main id="page"></main></div><nav class="bot">${bot}</nav>`;
   renderPage();
 }
@@ -927,7 +927,7 @@ async function pSettings(el) {
   if (STAB === 'about') { const u = ST.update || {}; const US = { idle: 'لسه ماشيّكش', checking: 'بيشيّك…', uptodate: '✅ عندك آخر نسخة', available: 'في نسخة جديدة', downloading: 'بينزّل…', restarting: 'اتحدث وبيعيد التشغيل…', error: 'مقدرش يشيّك' };
     sb.innerHTML = `<div class="card" style="text-align:center"><div class="logo" style="margin:0 auto 10px;width:64px;height:64px;font-size:22px">MS</div><h2 style="margin:0;direction:ltr">M saeed Core</h2><div class="muted">نظام مراقبة الشبكة وتشغيل الأجهزة</div><div style="margin:10px 0">نسخة <b>${esc(ST.version)}</b>${LOCAL ? ' · 📱 شغال على الموبايل لوحده' : ''}</div>
     ${!LOCAL ? `<div class="sm">${US[u.status] || ''} ${u.latest ? '· آخر نسخة ' + esc(u.latest) : ''} ${u.error ? '· ' + esc(u.error) : ''}</div>${isAdmin() ? `<button class="btn sm" style="margin-top:8px" onclick="act('update',{}).then(r=>{toast(r?US[r.status]||'':'');setTimeout(()=>location.reload(),r&&r.status==='restarting'?6000:800)})">🔄 شيّك على تحديث</button>` : ''}` : ''}
-    <div style="margin-top:16px"><b>M saeed</b><br><a href="https://wa.me/201123840671" target="_blank">واتساب 01123840671</a></div>
+    <div style="margin-top:16px">تصميم <b>أبو جاسر</b><br><a href="https://wa.me/201123840671" target="_blank">واتساب 01123840671</a></div>
     <div class="row" style="justify-content:center;margin-top:14px"><button class="btn sm" onclick="toggleTheme()">🌓 الثيم</button>${window.MSC ? `<button class="btn sm" onclick="MSC.changeServer()">${LOCAL ? 'تغيير طريقة التشغيل' : 'تغيير عنوان الكمبيوتر'}</button>` : ''}<button class="btn sm r" onclick="logout()">تسجيل خروج</button></div></div>`; }
 }
 async function saveSet(s) { if (await act('settings', { settings: s }, 'اتحفظ ✅')) { await loadState(); render(); } }

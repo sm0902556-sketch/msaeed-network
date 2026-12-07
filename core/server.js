@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const VERSION = require('./package.json').version;
 const PORT = Number(process.env.PORT || 8585);
 const APP = 'M saeed Core';
-const CREDIT = 'M saeed — 01123840671';
+const CREDIT = 'تصميم أبو جاسر';
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const KEY_FILE = path.join(DATA_DIR, 'secret.key');
@@ -120,7 +120,7 @@ function loadDb() {
   try { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch { db = freshDb(); }
   db = normalizeDb(db);
   // أول تشغيل: حساب جاهز admin / admin (يتغير من الإعدادات ← الحسابات)
-  if (!db.users.length) db.users.push({ id: crypto.randomBytes(6).toString('hex'), username: 'admin', name: 'M saeed', role: 'admin', pass: hashPass('admin'), createdAt: Date.now() });
+  if (!db.users.length) db.users.push({ id: crypto.randomBytes(6).toString('hex'), username: 'admin', name: 'المدير', role: 'admin', pass: hashPass('admin'), createdAt: Date.now() });
 }
 let saveTimer = null;
 function saveNow() { clearTimeout(saveTimer); saveTimer = null; fs.writeFileSync(DB_FILE + '.tmp', JSON.stringify(db)); fs.renameSync(DB_FILE + '.tmp', DB_FILE); }
