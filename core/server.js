@@ -63,7 +63,8 @@ const FAMILIES = {
   generic: { name: 'جهاز عام (مراقبة بس)', port: 80 },
 };
 const ROLES = { core: 'راوتر رئيسي', router: 'راوتر', switch: 'سويتش', ap: 'أكسس بوينت', bridge: 'بريدج / لينك', server: 'سيرفر', client: 'عميل', other: 'أخرى' };
-const MY_RANGES = [15, 16, 17, 18, 20, 30, 35, 40, 50, 60, 70, 80, 90, 100].map(n => `192.168.${n}.0/24`);
+// من .2 وطالع (الـ .1 هو المايكروتك)
+const MY_RANGES = [15, 16, 17, 18, 20, 30, 35, 40, 50, 60, 70, 80, 90, 100].map(n => `192.168.${n}.2-254`);
 const DEFAULT_SETTINGS = {
   networkName: 'شبكة M saeed',
   intervalSec: 30, timeoutMs: 1200, failThreshold: 2, trafficSec: 10,
@@ -87,6 +88,8 @@ function normalizeDb(x) {
   x.settings.telegram = Object.assign(structuredClone(DEFAULT_SETTINGS.telegram), x.settings.telegram || {});
   if (!x.meta.installId) x.meta.installId = 'MSC-' + crypto.randomBytes(4).toString('hex').toUpperCase();
   for (const d of Object.values(x.devices)) { d.tags = d.tags || []; d.check = d.check || { type: 'auto' }; }
+  // النسخة 1.0.0 كانت بتبدأ الرينجات من .1 — نخليها من .2
+  if (!x.meta.rangesFrom2) { x.settings.ranges = x.settings.ranges.map(r => /^192\.168\.\d+\.0\/24$/.test(r) ? r.replace('.0/24', '.2-254') : r); x.meta.rangesFrom2 = true; }
   return x;
 }
 function loadDb() {
@@ -568,7 +571,8 @@ let disc = { running: false, done: 0, total: 0, found: [], startedAt: 0, endedAt
 function stopDiscovery() { disc.stop = true; }
 async function runDiscovery(ranges, opts = {}) {
   if (disc.running) return;
-  const ips = [...new Set(ranges.flatMap(expandRange))];
+  let ips = [...new Set(ranges.flatMap(expandRange))];
+  if (opts.skipGw) ips = ips.filter(ip => !ip.endsWith('.1'));
   disc = { running: true, done: 0, total: ips.length, found: [], startedAt: Date.now(), endedAt: 0, error: null, stop: false, ranges };
   const known = new Set(Object.values(db.devices).map(d => d.ip));
   try {
@@ -921,7 +925,7 @@ app.post('/api/discover', auth('operator'), (req, res) => {
   const ranges = (req.body.ranges || db.settings.ranges).map(String).filter(r => expandRange(r).length);
   if (!ranges.length) return res.json({ ok: false, error: 'اكتب رينج صحيح' });
   const n = ranges.reduce((a, r) => a + expandRange(r).length, 0); if (n > 20000) return res.json({ ok: false, error: 'الرينجات كبيرة أوي (أكتر من 20 ألف IP)' });
-  runDiscovery(ranges, { deep: req.body.deep !== false }); res.json({ ok: true, total: n });
+  runDiscovery(ranges, { deep: req.body.deep !== false, skipGw: req.body.skipGw !== false }); res.json({ ok: true, total: n });
 });
 app.post('/api/discover/stop', auth('operator'), (req, res) => { stopDiscovery(); res.json({ ok: true }); });
 app.get('/api/discover', auth(), (req, res) => res.json({ ok: true, running: disc.running, done: disc.done, total: disc.total, found: disc.running || disc.found.length ? disc.found : (db.discovery?.found || []), at: db.discovery?.at || null, error: disc.error }));
@@ -978,7 +982,7 @@ app.post('/api/settings', auth('admin'), (req, res) => {
   S.intervalSec = Math.max(10, S.intervalSec); S.trafficSec = Math.max(5, S.trafficSec); S.failThreshold = Math.min(10, Math.max(1, S.failThreshold));
   if (b.autoBackup != null) S.autoBackup = !!b.autoBackup;
   if (Array.isArray(b.ranges)) S.ranges = b.ranges.map(String).map(s => s.trim()).filter(r => expandRange(r).length);
-  if (Array.isArray(b.creds)) S.creds = b.creds.filter(c => c.user).map((c, i) => ({ family: c.family || 'any', user: String(c.user).trim(), pass: c.pass ? enc(c.pass) : (c.keep != null && S.creds[c.keep] ? S.creds[c.keep].pass : '') }));
+  if (Array.isArray(b.creds)) S.creds = b.creds.filter(c => c.user).map((c, i) => ({ family: c.family || 'any', user: String(c.user).trim(), pass: c.pass ? enc(c.pass) : c.empty ? '' : (c.keep != null && S.creds[c.keep] ? S.creds[c.keep].pass : '') }));
   if (b.telegram) { const T = S.telegram; for (const k of ['enabled', 'notifyDown', 'notifyUp', 'notifyAffected', 'notifyPorts', 'notifyReboot']) if (b.telegram[k] != null) T[k] = !!b.telegram[k]; for (const k of ['chatId', 'quietFrom', 'quietTo']) if (b.telegram[k] != null) T[k] = String(b.telegram[k]).trim(); if (b.telegram.token && b.telegram.token !== '••••••') T.token = enc(b.telegram.token.trim()); }
   saveDb(); restartTimers(); res.json({ ok: true });
 });

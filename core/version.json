@@ -1,11 +1,11 @@
 {
- "version": "1.0.0",
- "notes": "أول نسخة من M saeed Core",
+ "version": "1.0.1",
+ "notes": "البحث يبدأ من .2 + كذا باسورد لكل نوع (وباسورد فاضي)",
  "files": {
-  "server.js": "e4bcbb3dfebbd7d389f1106b63ea4cb67cffacd65fcedbef58979b76bd92fd12",
-  "package.json": "56f8937984e2b6f6b2de5039f880af480414dcd45b7ee015dddf1ca189c1c818",
-  "public/index.html": "48cf9fc2e1a3ff8b8238a23f1e9ab3c1d69526c13e45cb33ce2f16bc9f383c83",
-  "public/engine.js": "9a10f4018855dff481dd46cbd2c488df60719bc5e704e3aec062dc838343ccf4",
+  "server.js": "4f5e4ded2c45b8ff04ed83fcc3efa4966a4ae5e6d9dbb1abdafe238c0b9f35e3",
+  "package.json": "64b5c7f9461743096f0a34c99cf05dc34530066b95a79e30096eb4f95a062e2a",
+  "public/index.html": "f550838676ad6f9cdd1a65d90e4bbed0a0622aefb761279954e86afcaae03fd0",
+  "public/engine.js": "23f9274e038635913921683d63a5a75fc29c117a322aba1afc6b07681896ebe2",
   "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
