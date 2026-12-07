@@ -341,8 +341,18 @@ function go(id){
   $('#pageTitle').textContent = id==='more' ? 'المزيد' : PAGES.find(p=>p.id===id).t;
   render(true); updateBadges(); window.scrollTo(0,0);
 }
+let UPDATING = null;
+function showUpdating(v){
+  UPDATING = v;
+  $('#askBox').innerHTML = `<div class="ov" style="z-index:90"><div class="modal" style="text-align:center"><div class="logo" style="margin:0 auto 10px;width:58px;height:58px;font-size:22px">MS</div><h3 style="margin:0 0 6px">⬆️ البرنامج بيتحدث${v?` لنسخة <span class="ltr">${esc(v)}</span>`:''}…</h3><div class="muted">استنى ثواني، الصفحة هتفتح لوحدها بعد التحديث</div></div></div>`;
+}
+async function waitBack(){ // مستني السيرفر يرجع بعد التحديث
+  for(let i=0;i<60;i++){ await new Promise(r=>setTimeout(r,2000)); try{ const r = await fetch('/api/license',{cache:'no-store'}); if(r.ok){ location.reload(); return; } }catch{} }
+}
 async function refresh(){
+  if(UPDATING) return;
   try{ ST = await api('state'); }catch{ return; }
+  if(ST.updating && !DEMO){ showUpdating(ST.updating); waitBack(); return; }
   $('#netName').textContent = ST.networkName;
   const sc = $('#scanChip .dot');
   if(ST.scanning){ sc.className='dot warn'; $('#scanTxt').textContent = `بيفحص… ${ST.scanProgress.done}/${ST.scanProgress.total}`; }
@@ -888,7 +898,7 @@ R.settings = async () => {
    <div class="credit" style="margin-top:20px">M saeed Network ${esc(ST.version||'')} — برمجة المبرمج محمد سعيد — <a href="https://wa.me/201123840671" target="_blank">01123840671</a></div>`;
 };
 const UPDS = {idle:'لسه ماشيّكش', checking:'بيشيّك…', uptodate:'✅ عندك آخر نسخة', available:'في نسخة جديدة', downloading:'بينزّل التحديث…', restarting:'اتحدث، وبيعيد التشغيل…', error:'مقدرش يشيّك'};
-function showUpd(u){ const b=$('#updBox'); if(!b) return; b.innerHTML = `النسخة الحالية: <b class="ltr">${esc(u.version||'')}</b>${u.latest?` — آخر نسخة: <b class="ltr">${esc(u.latest)}</b>`:''}<br>${esc(UPDS[u.status]||u.status)}${u.error?` <span class="crit">(${esc(u.error)})</span>`:''}${u.checkedAt?` <span class="muted">${ago(u.checkedAt)}</span>`:''}`; if(u.status==='restarting') setTimeout(()=>location.reload(), 8000); }
+function showUpd(u){ const b=$('#updBox'); if(!b) return; b.innerHTML = `النسخة الحالية: <b class="ltr">${esc(u.version||'')}</b>${u.latest?` — آخر نسخة: <b class="ltr">${esc(u.latest)}</b>`:''}<br>${esc(UPDS[u.status]||u.status)}${u.error?` <span class="crit">(${esc(u.error)})</span>`:''}${u.checkedAt?` <span class="muted">${ago(u.checkedAt)}</span>`:''}`; if(u.status==='restarting'){ showUpdating(u.latest); waitBack(); } }
 async function checkUpd(b){ b.disabled=true; const u = DEMO?{version:'1.0.0',latest:'1.0.0',status:'uptodate',checkedAt:Date.now()}:await api('update',{}); showUpd(u); b.disabled=false; }
 const credRow = (c,i) => `<div class="row cred" style="margin-bottom:6px"><input class="in ltr" value="${esc(c.user)}" placeholder="user"><input class="in ltr" type="password" value="${esc(c.pass)}" placeholder="password"><button class="btn sm d" style="flex:0" onclick="this.parentNode.remove()">✕</button></div>`;
 async function saveNet(){ await api('settings',{networkName:$('#sName').value, ranges:$('#sRanges').value.split('\n'), intervalSec:Number($('#sInt').value), weakSignal:Number($('#sWeak').value), maxLoad:Number($('#sLoad').value), maxMemPct:Number($('#sMem').value), stuck:{idleSec:Number($('#sIdle').value)||300, autoKick:$('#sAuto').checked}}); toast('اتحفظ ✅ — اضغط «فحص الآن»'); refresh(); }

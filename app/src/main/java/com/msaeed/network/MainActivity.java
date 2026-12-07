@@ -16,6 +16,23 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.Socket;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private WebView web;
@@ -52,8 +69,41 @@ public class MainActivity extends Activity {
                 if (r.isForMainFrame()) showSetup("offline");
             }
         });
-        String server = prefs.getString("server", "");
-        if (server.isEmpty()) showSetup(""); else web.loadUrl(server);
+        // قبل الفتح: يشيّك على تحديث للتطبيق الأول
+        web.loadUrl("file:///android_asset/setup.html?mode=check");
+        new Thread(this::checkAppUpdate).start();
+    }
+
+    static final String APP_VERSION = "1.1.0";
+    static int verNum(String v) { int n = 0; for (String p : v.replaceAll("[^0-9.]", "").split("\\.")) { try { n = n * 1000 + Integer.parseInt(p); } catch (Exception e) { n *= 1000; } } return n; }
+
+    private void checkAppUpdate() {
+        String newVer = null, url = null;
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/sm0902556-sketch/msaeed-network/releases?per_page=15").openConnection();
+            c.setConnectTimeout(6000); c.setReadTimeout(8000); c.setRequestProperty("User-Agent", "msaeed-network-app");
+            BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()));
+            StringBuilder sb = new StringBuilder(); String l; while ((l = r.readLine()) != null) sb.append(l);
+            JSONArray rels = new JSONArray(sb.toString());
+            for (int i = 0; i < rels.length(); i++) {
+                JSONObject rel = rels.getJSONObject(i); String tag = rel.optString("tag_name");
+                if (!tag.startsWith("apk-v")) continue;
+                String v = tag.substring(5);
+                if (newVer == null || verNum(v) > verNum(newVer)) {
+                    JSONArray as = rel.getJSONArray("assets");
+                    for (int k = 0; k < as.length(); k++) if (as.getJSONObject(k).optString("name").endsWith(".apk")) { newVer = v; url = as.getJSONObject(k).optString("browser_download_url"); }
+                }
+            }
+        } catch (Exception e) { }
+        final String nv = newVer, nu = url;
+        runOnUiThread(() -> {
+            if (nv != null && nu != null && verNum(nv) > verNum(APP_VERSION)) {
+                web.loadUrl("file:///android_asset/setup.html?mode=update&v=" + Uri.encode(nv) + "&u=" + Uri.encode(nu) + "&cur=" + APP_VERSION);
+            } else {
+                String server = prefs.getString("server", "");
+                if (server.isEmpty()) showSetup(""); else web.loadUrl(server);
+            }
+        });
     }
 
     private void showSetup(String reason) {
@@ -68,9 +118,87 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> web.loadUrl(url));
         }
         @JavascriptInterface
+        public String server() { return prefs.getString("server", ""); }
+        @JavascriptInterface
         public void changeServer() { runOnUiThread(() -> showSetup("")); }
         @JavascriptInterface
-        public String version() { return "1.0.0"; }
+        public String version() { return APP_VERSION; }
+        @JavascriptInterface
+        public void openUrl(final String u) { runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) { } }); }
+
+        // عناوين الموبايل على كل الشبكات (واي فاي / VPN)
+        @JavascriptInterface
+        public String myIps() {
+            JSONArray a = new JSONArray();
+            try {
+                for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                    if (!ni.isUp() || ni.isLoopback()) continue;
+                    for (InetAddress ad : Collections.list(ni.getInetAddresses()))
+                        if (ad instanceof Inet4Address) { JSONObject o = new JSONObject(); o.put("ip", ad.getHostAddress()); o.put("iface", ni.getName()); a.put(o); }
+                }
+            } catch (Exception e) { }
+            return a.toString();
+        }
+
+        // بيدور على البرنامج (بورت 8080) في كل الشبكات اللي الموبايل عليها
+        @JavascriptInterface
+        public void discover(final String extra) {
+            new Thread(() -> {
+                JSONArray found = new JSONArray();
+                try {
+                    List<String> prefixes = new ArrayList<>();
+                    JSONArray ips = new JSONArray(myIps());
+                    for (int i = 0; i < ips.length(); i++) {
+                        String ip = ips.getJSONObject(i).getString("ip");
+                        String p = ip.substring(0, ip.lastIndexOf('.') + 1);
+                        if (!prefixes.contains(p)) prefixes.add(p);
+                    }
+                    if (extra != null) for (String e : extra.split(",")) { e = e.trim(); if (e.matches("\\d+\\.\\d+\\.\\d+\\.") && !prefixes.contains(e)) prefixes.add(e); }
+                    ExecutorService ex = Executors.newFixedThreadPool(64);
+                    final List<String> hits = Collections.synchronizedList(new ArrayList<>());
+                    for (String p : prefixes) for (int h = 1; h < 255; h++) {
+                        final String host = p + h;
+                        ex.submit(() -> {
+                            try (Socket so = new Socket()) { so.connect(new InetSocketAddress(host, 8080), 700); } catch (Exception e) { return; }
+                            try {
+                                HttpURLConnection c = (HttpURLConnection) new URL("http://" + host + ":8080/api/license").openConnection();
+                                c.setConnectTimeout(1500); c.setReadTimeout(2000);
+                                BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()));
+                                StringBuilder sb = new StringBuilder(); String l; while ((l = r.readLine()) != null) sb.append(l);
+                                if (sb.toString().contains("installId")) hits.add(host);
+                            } catch (Exception e) { }
+                        });
+                    }
+                    ex.shutdown(); ex.awaitTermination(40, TimeUnit.SECONDS);
+                    for (String h : hits) found.put(h);
+                    JSONObject res = new JSONObject(); res.put("found", found); res.put("ips", new JSONArray(myIps())); res.put("scanned", new JSONArray(prefixes));
+                    final String js = "window.onDiscover(" + res.toString() + ")";
+                    runOnUiThread(() -> web.evaluateJavascript(js, null));
+                } catch (Exception e) {
+                    runOnUiThread(() -> web.evaluateJavascript("window.onDiscover({found:[],ips:[],scanned:[],error:true})", null));
+                }
+            }).start();
+        }
+
+        // بيجرب عنوان معين ويقول المشكلة فين
+        @JavascriptInterface
+        public void test(final String url) {
+            new Thread(() -> {
+                String msg;
+                try {
+                    URL u = new URL(url + "api/license");
+                    try (Socket so = new Socket()) { so.connect(new InetSocketAddress(u.getHost(), u.getPort() > 0 ? u.getPort() : 80), 3000); }
+                    catch (Exception e) { msg = "noport"; final String j = "window.onTest('" + msg + "')"; runOnUiThread(() -> web.evaluateJavascript(j, null)); return; }
+                    HttpURLConnection c = (HttpURLConnection) u.openConnection(); c.setConnectTimeout(3000); c.setReadTimeout(4000);
+                    int code = c.getResponseCode();
+                    BufferedReader r = new BufferedReader(new InputStreamReader(code < 400 ? c.getInputStream() : c.getErrorStream()));
+                    StringBuilder sb = new StringBuilder(); String l; while ((l = r.readLine()) != null) sb.append(l);
+                    msg = sb.toString().contains("installId") ? "ok" : (sb.toString().toLowerCase().contains("hotspot") || sb.toString().toLowerCase().contains("login") ? "hotspot" : "other");
+                } catch (Exception e) { msg = "error"; }
+                final String j = "window.onTest('" + msg + "')";
+                runOnUiThread(() -> web.evaluateJavascript(j, null));
+            }).start();
+        }
     }
 
     @Override

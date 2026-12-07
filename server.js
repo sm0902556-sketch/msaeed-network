@@ -17,7 +17,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { Client } = require('ssh2');
 
-const VERSION = '1.3.4';
+const VERSION = require('./package.json').version; // رقم النسخة من package.json علشان مايختلفش عن version.json
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -521,7 +521,7 @@ app.get('/api/state', auth(), needLicense, (req, res) => {
     stats: { total: devs.length, online, offline: devs.length - online, clients: devs.reduce((a, d) => a + (d.clients || 0), 0),
       health: devs.length ? Math.round(devs.reduce((a, d) => a + (d.health || 0), 0) / devs.length) : 100,
       alerts: db.alerts.filter(a => !a.ack && a.lvl !== 'ok').length, stuck: db.stuck.length },
-    devices: devs, mikrotik: db.mikrotik, alerts: db.alerts.slice(0, 200), theme: db.settings.theme, owner: OWNER, version: VERSION,
+    devices: devs, mikrotik: db.mikrotik, alerts: db.alerts.slice(0, 200), theme: db.settings.theme, owner: OWNER, version: VERSION, updating: ['downloading', 'restarting'].includes(upd.status) ? upd.latest : null,
   });
 });
 app.post('/api/scan', auth(), needLicense, (req, res) => { runScan(); res.json({ ok: true }); });
@@ -1109,12 +1109,17 @@ app.post('/api/update', auth('admin'), async (req, res) => res.json({ ok: true, 
 let timer = null;
 function restartTimer() { clearInterval(timer); timer = setInterval(runScan, db.settings.intervalSec * 1000); }
 if (require.main === module) {
+  // قبل ما البرنامج يفتح: يشيّك على تحديث وينزّله الأول
+  const startup = process.env.NO_UPDATE === '1' ? Promise.resolve() : Promise.race([checkUpdate(true), new Promise(r => setTimeout(r, 20000))]);
+  startup.then(() => { if (upd.status === 'restarting') return; startServer(); });
+}
+function startServer() {
   const srv = app.listen(PORT, '0.0.0.0', () => {
     console.log(`M saeed Network شغال على http://localhost:${PORT}  — المبرمج محمد سعيد 01123840671`);
     checkLicense().then(() => setTimeout(runScan, 1000));
     setInterval(checkLicense, 6 * 3600e3);
     restartTimer(); setInterval(nightlyTick, 20000); botLoop();
-    setTimeout(() => checkUpdate(true), 60e3); setInterval(() => checkUpdate(true), 30 * 60e3);
+    setInterval(() => checkUpdate(true), 10 * 60e3);
   });
   srv.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `البورت ${PORT} مستخدم — البرنامج شغال بالفعل` : e.message); process.exit(e.code === 'EADDRINUSE' ? 3 : 1); });
 }

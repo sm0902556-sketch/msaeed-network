@@ -1,24 +1,65 @@
 <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 body{margin:0;background:#0a0d14;color:#e8ecf4;font-family:sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
-.b{width:100%;max-width:380px;background:#141a28;border:1px solid #252f45;border-radius:20px;padding:24px}
+.b{width:100%;max-width:400px;background:#141a28;border:1px solid #252f45;border-radius:20px;padding:22px}
 .l{width:60px;height:60px;border-radius:16px;background:#f5b301;color:#1a1300;font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center;margin:0 auto 10px}
-h2{text-align:center;margin:0;direction:ltr}p{text-align:center;color:#8a96ad;margin:6px 0 18px;font-size:14px}
+h2{text-align:center;margin:0;direction:ltr}p{text-align:center;color:#8a96ad;margin:6px 0 16px;font-size:14px}
 label{font-size:13px;color:#8a96ad}
-input{width:100%;box-sizing:border-box;background:#0f1420;border:1px solid #252f45;border-radius:12px;padding:12px;color:#fff;font-size:16px;direction:ltr;margin:6px 0 12px}
-button{width:100%;background:#f5b301;color:#1a1300;border:0;border-radius:12px;padding:13px;font-size:16px;font-weight:700}
-.e{background:#3a1416;color:#fca5a5;border-radius:10px;padding:10px;font-size:13px;margin-bottom:12px;display:none}
+input{width:100%;box-sizing:border-box;background:#0f1420;border:1px solid #252f45;border-radius:12px;padding:12px;color:#fff;font-size:16px;direction:ltr;margin:6px 0 10px}
+button{width:100%;background:#f5b301;color:#1a1300;border:0;border-radius:12px;padding:13px;font-size:16px;font-weight:700;margin-top:6px}
+button.s{background:#1a2233;color:#e8ecf4;border:1px solid #252f45}
+.e{border-radius:10px;padding:10px;font-size:13px;margin:10px 0;display:none;line-height:1.6}
+.bad{background:#3a1416;color:#fca5a5}.ok{background:#0f2e1c;color:#86efac}.inf{background:#0c2733;color:#7dd3fc}
 .c{text-align:center;color:#8a96ad;font-size:12px;margin-top:16px}.c a{color:#f5b301;text-decoration:none;font-weight:700}
+.hit{display:block;width:100%;text-align:right;direction:ltr;margin-top:6px}
+.spin{width:36px;height:36px;border:4px solid #252f45;border-top-color:#f5b301;border-radius:50%;margin:16px auto;animation:r 1s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
 </style></head><body><div class="b">
-<div class="l">MS</div><h2>M saeed Network</h2><p>لوحة مراقبة وإدارة الشبكة</p>
-<div class="e" id="e">مش قادر يوصل للسيرفر. اتأكد إن الكمبيوتر اللي عليه البرنامج شغال، وإنك على نفس الشبكة أو فاتح الـ VPN.</div>
-<label>عنوان السيرفر (الكمبيوتر اللي شغال عليه البرنامج)</label>
-<input id="s" placeholder="192.168.1.10:8080" inputmode="url">
-<button onclick="go()">دخول</button>
-<div class="c">برمجة المبرمج محمد سعيد — <a href="https://wa.me/201123840671">واتساب 01123840671</a></div>
+<div class="l">MS</div><h2>M saeed Network</h2><p id="sub">لوحة مراقبة وإدارة الشبكة</p>
+
+<div id="vCheck" style="display:none"><div class="spin"></div><p>بيشيّك على تحديث…</p></div>
+
+<div id="vUpd" style="display:none">
+ <div class="e inf" style="display:block">⬆️ فيه نسخة جديدة من التطبيق <b id="nv"></b> (عندك <span id="cv"></span>).<br>لازم تحدّث قبل ما تفتح البرنامج.</div>
+ <button onclick="MSN.openUrl(q.get('u'))">نزّل التحديث</button>
+ <div class="c" style="margin-top:10px">بعد ما ينزل افتحه واضغط «تثبيت»، وبعدين افتح التطبيق تاني.</div>
+</div>
+
+<div id="vSetup" style="display:none">
+ <div class="e bad" id="err">مش قادر يوصل للكمبيوتر اللي عليه البرنامج.</div>
+ <div class="e" id="msg"></div>
+ <button onclick="find()" id="fb">🔍 دوّر على الكمبيوتر لوحده</button>
+ <div id="hits"></div>
+ <div style="margin-top:14px"><label>أو اكتب عنوان الكمبيوتر بإيدك (IP الكمبيوتر)</label>
+ <input id="s" placeholder="192.168.1.10" inputmode="url"></div>
+ <button class="s" onclick="test()">اختبار الاتصال</button>
+ <button onclick="go()">دخول</button>
+</div>
+<div class="c">برمجة المبرمج محمد سعيد — <a href="https://wa.me/201123840671">واتساب 01123840671</a><br><span id="ver"></span></div>
 </div><script>
-const q=new URLSearchParams(location.search);
-if(q.get('r')==='offline') document.getElementById('e').style.display='block';
-if(q.get('s')) document.getElementById('s').value=q.get('s').replace(/^https?:\/\//,'').replace(/\/$/,'');
-function go(){let v=document.getElementById('s').value.trim();if(!v)return;if(!/^https?:\/\//.test(v))v='http://'+v;if(!/:\d+/.test(v.replace(/^https?:\/\//,'')))v+=':8080';if(!v.endsWith('/'))v+='/';MSN.setServer(v);}
+const q=new URLSearchParams(location.search), $=id=>document.getElementById(id);
+const mode=q.get('mode');
+try{ $('ver').textContent='نسخة التطبيق '+MSN.version(); }catch(e){}
+if(mode==='check'){ $('vCheck').style.display='block'; }
+else if(mode==='update'){ $('vUpd').style.display='block'; $('nv').textContent=q.get('v'); $('cv').textContent=q.get('cur'); }
+else { $('vSetup').style.display='block';
+  if(q.get('r')==='offline') $('err').style.display='block';
+  if(q.get('s')) $('s').value=q.get('s').replace(/^https?:\/\//,'').replace(/:8080\/?$/,'').replace(/\/$/,'');
+}
+function norm(v){ v=v.trim(); if(!v) return ''; if(!/^https?:\/\//.test(v)) v='http://'+v; if(!/:\d+/.test(v.replace(/^https?:\/\//,''))) v=v.replace(/\/$/,'')+':8080'; if(!v.endsWith('/')) v+='/'; return v; }
+function show(cls, html){ const m=$('msg'); m.className='e '+cls; m.innerHTML=html; m.style.display='block'; }
+function go(u){ u=u||norm($('s').value); if(!u) return show('bad','اكتب IP الكمبيوتر الأول'); MSN.setServer(u); }
+function test(){ const u=norm($('s').value); if(!u) return show('bad','اكتب IP الكمبيوتر الأول'); show('inf','بيجرب '+u+' …'); MSN.test(u); }
+window.onTest=function(r){
+  if(r==='ok') show('ok','✅ الاتصال شغال! اضغط «دخول»');
+  else if(r==='noport') show('bad','❌ الموبايل مش شايف الكمبيوتر على البورت 8080.<br>• اتأكد إن البرنامج شغال على الكمبيوتر<br>• اتأكد إن الموبايل على نفس الشبكة أو فاتح الـ VPN<br>• لو الموبايل على الهوت سبوت: الهوت سبوت غالباً بيمنعه يوصل للكمبيوتر');
+  else if(r==='hotspot') show('bad','❌ الهوت سبوت هو اللي بيرد مش البرنامج. افتح الـ VPN أو وصّل الموبايل بشبكة الكمبيوتر');
+  else show('bad','❌ فيه حاجة على العنوان ده بس مش البرنامج. اتأكد من الـ IP');
+};
+function find(){ $('fb').disabled=true; $('fb').textContent='بيدوّر… (حوالي 30 ثانية)'; $('hits').innerHTML=''; MSN.discover($('s').value.split('.').slice(0,3).join('.')+'.'); }
+window.onDiscover=function(r){
+  $('fb').disabled=false; $('fb').textContent='🔍 دوّر على الكمبيوتر لوحده';
+  const mine=(r.ips||[]).map(x=>x.ip+' ('+x.iface+')').join('، ');
+  if(r.found&&r.found.length){ show('ok','✅ لقيت البرنامج — اضغط على العنوان:'); $('hits').innerHTML=r.found.map(h=>`<button class="s hit" onclick="go('http://${h}:8080/')">💻 ${h}</button>`).join(''); }
+  else show('bad','❌ مالقتش البرنامج في الشبكات دي: '+(r.scanned||[]).map(x=>x+'x').join('، ')+'<br>عناوين الموبايل: '+(mine||'—')+'<br>• شغّل البرنامج على الكمبيوتر<br>• وصّل الموبايل بنفس شبكة الكمبيوتر أو افتح الـ VPN<br>• لو عارف IP الكمبيوتر اكتبه تحت واضغط «اختبار الاتصال»');
+};
 </script></body></html>
