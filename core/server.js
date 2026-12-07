@@ -66,9 +66,9 @@ const ROLES = { core: 'راوتر رئيسي', router: 'راوتر', switch: 'س
 // من .2 وطالع (الـ .1 هو المايكروتك)
 const MY_RANGES = [15, 16, 17, 18, 20, 30, 35, 40, 50, 60, 70, 80, 90, 100].map(n => `192.168.${n}.2-254`);
 const DEFAULT_SETTINGS = {
-  networkName: 'شبكة M saeed',
+  networkName: 'شبكتي',
   intervalSec: 30, timeoutMs: 1200, failThreshold: 2, trafficSec: 10,
-  ranges: MY_RANGES.slice(),
+  ranges: [],
   creds: [
     { family: 'openwrt', user: 'root', pass: '' },
     { family: 'airos', user: 'ubnt', pass: '' },
@@ -99,6 +99,8 @@ function normalizeDb(x) {
   for (const k of ['alerts', 'roleInt', 'l2']) x.settings[k] = Object.assign(structuredClone(DEFAULT_SETTINGS[k]), x.settings[k] || {});
   x.settings.alerts.roles = x.settings.alerts.roles || {};
   for (const u of x.users || []) if (u.name === 'المبرمج محمد سعيد') u.name = 'M saeed';
+  // النسخ القديمة (اللي فيها أجهزة) معدّية على الإعداد الأولي خلاص
+  if (x.meta.setupDone == null) x.meta.setupDone = Object.keys(x.devices || {}).length > 0;
   x.groups = x.groups || { tags: {}, roles: {}, firmware: [] }; x.audit = x.audit || []; x.series = x.series || []; x.detected = x.detected || {}; x.usage = x.usage || {};
   if (!x.meta.installId) x.meta.installId = 'MSC-' + crypto.randomBytes(4).toString('hex').toUpperCase();
   for (const d of Object.values(x.devices)) { d.tags = d.tags || []; d.check = d.check || { type: 'auto' }; }
@@ -1298,7 +1300,7 @@ function summary() {
 app.get('/api/state', auth(), (req, res) => res.json({
   ok: true, version: VERSION, network: db.settings.networkName, lastTick, intervalSec: db.settings.intervalSec,
   devices: Object.values(db.devices).map(pubDevice), sites: db.sites, summary: summary(),
-  groupsMeta: { tags: db.groups.tags, roles: db.groups.roles }, detectedNew: (() => { const ips = new Set(Object.values(db.devices).map(d => d.ip)); return Object.values(db.detected).filter(x => !ips.has(x.ip) && Date.now() - x.lastSeen < 86400e3).length; })(), stuckCount: db.stuck?.list?.length || 0, loopCount: (() => { try { const r = loopReport(); return r.local.length + r.upstream.length; } catch { return 0; } })(), dupCount: (() => { try { return dupClusters().length; } catch { return 0; } })(), apProblems: (db.apcheck?.list || []).filter(x => x.sev === 'crit' || x.sev === 'warn').length, unread: db.inbox.filter(i => !i.read).length, lastAlertAt: db.inbox[0]?.at || 0, critUnread: db.inbox.filter(i => !i.read && i.lvl === 'crit').length, queuePending: db.queue.filter(q => q.status === 'pending').length,
+  groupsMeta: { tags: db.groups.tags, roles: db.groups.roles }, detectedNew: (() => { const ips = new Set(Object.values(db.devices).map(d => d.ip)); return Object.values(db.detected).filter(x => !ips.has(x.ip) && Date.now() - x.lastSeen < 86400e3).length; })(), stuckCount: db.stuck?.list?.length || 0, loopCount: (() => { try { const r = loopReport(); return r.local.length + r.upstream.length; } catch { return 0; } })(), dupCount: (() => { try { return dupClusters().length; } catch { return 0; } })(), apProblems: (db.apcheck?.list || []).filter(x => x.sev === 'crit' || x.sev === 'warn').length, setupDone: !!db.meta.setupDone, unread: db.inbox.filter(i => !i.read).length, lastAlertAt: db.inbox[0]?.at || 0, critUnread: db.inbox.filter(i => !i.read && i.lvl === 'crit').length, queuePending: db.queue.filter(q => q.status === 'pending').length,
   families: FAMILIES, roles: ROLES, actions: Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, v])), discovery: { running: disc.running, done: disc.done, total: disc.total },
   update: upd, jobsRunning: jobs.filter(j => j.running).length, user: { name: req.user.name, role: req.user.role },
 }));
@@ -1476,6 +1478,127 @@ app.post('/api/detected/refresh', auth('operator'), async (req, res) => { await 
 app.post('/api/detected/clear', auth('admin'), (req, res) => { db.detected = {}; saveDb(); res.json({ ok: true }); });
 app.get('/api/usage', auth(), (req, res) => res.json({ ok: true, usage: db.usage[req.query.id] || {} }));
 app.post('/api/usage/quota', auth('operator'), (req, res) => { const U = (db.usage[req.body.id] = db.usage[req.body.id] || {}); const u = U[req.body.iface] = U[req.body.iface] || {}; u.quotaGB = Math.max(0, Number(req.body.quotaGB) || 0); u.qAlert = false; saveDb(); res.json({ ok: true }); });
+
+/* ---------- الإعداد الأولي لأي شبكة جديدة ---------- */
+// بيقترح رينجات الشبكة من كروت الكمبيوتر نفسه (من .2 لـ .254)
+function localRanges() {
+  try {
+    const out = [];
+    for (const list of Object.values(require('os').networkInterfaces())) for (const a of list || []) {
+      if (a.family !== 'IPv4' && a.family !== 4) continue; if (a.internal || /^169\.254\./.test(a.address)) continue;
+      out.push(a.address.replace(/\.\d+$/, '.2-254'));
+    }
+    return [...new Set(out)];
+  } catch { return []; }
+}
+app.get('/api/wizard', auth('admin'), (req, res) => res.json({ ok: true, done: !!db.meta.setupDone, networkName: db.settings.networkName, ranges: db.settings.ranges.length ? db.settings.ranges : localRanges(), suggested: localRanges(), telegram: { chatId: db.settings.telegram.chatId, hasToken: !!db.settings.telegram.token } }));
+app.post('/api/wizard', auth('admin'), (req, res) => {
+  const b = req.body, S = db.settings;
+  if (b.networkName) S.networkName = String(b.networkName).slice(0, 60);
+  if (Array.isArray(b.ranges)) S.ranges = b.ranges.map(String).map(x => x.trim()).filter(r => expandRange(r).length);
+  if (Array.isArray(b.creds) && b.creds.length) S.creds = b.creds.filter(c => c.user).map(c => ({ family: c.family || 'any', user: String(c.user).trim(), pass: c.pass ? enc(c.pass) : '' }));
+  if (b.tgToken) { S.telegram.token = enc(String(b.tgToken).trim()); S.telegram.enabled = true; } if (b.tgChat) S.telegram.chatId = String(b.tgChat).trim();
+  if (b.newPass && req.user.username === 'admin') { if (String(b.newPass).length < 5) return res.json({ ok: false, error: 'كلمة السر الجديدة قصيرة' }); req.user.pass = hashPass(b.newPass); }
+  db.meta.setupDone = true; audit(req, 'الإعداد الأولي', S.networkName); saveDb();
+  if (b.discover && S.ranges.length) runDiscovery(S.ranges, { deep: true, skipGw: true });
+  res.json({ ok: true });
+});
+
+/* ---------- الدعم الفني: ماك البورده الدائم (جزء factory في الفلاشة) ---------- */
+const BOARD_SCAN = `P=$(grep -iE '"(factory|art)"' /proc/mtd | head -1)
+N=$(echo "$P" | cut -d: -f1 | tr -dc 0-9)
+echo "##PART"; echo "$P"
+[ -n "$N" ] || { echo NO_FACTORY; exit 0; }
+echo "##FLAGS"; cat /sys/class/mtd/mtd$N/flags 2>/dev/null
+echo "##CELLS"; for r in $(find /proc/device-tree -name reg 2>/dev/null | grep -iE 'macaddr|mac-addr|mac@|eeprom@'); do a=$(dirname "$r"); b=$(dirname "$a"); c=$(dirname "$b"); echo "$r|$(cat $b/label 2>/dev/null)$(cat $c/label 2>/dev/null)|$(od -An -tx1 -v "$r" | tr -d ' \\n')"; done
+echo "##PROPS"; for r in $(find /proc/device-tree -name 'mtd-mac-address*' 2>/dev/null); do echo "$r|$(od -An -tx1 -v "$r" | tr -d ' \\n')"; done
+echo "##NET"; for i in /sys/class/net/*; do [ -f $i/address ] && echo "$(basename $i) $(cat $i/address)"; done
+echo "##MD5"; md5sum /dev/mtd$N | cut -c1-32
+echo "##HEX"; dd if=/dev/mtd$N bs=1024 count=256 2>/dev/null > /tmp/msc_f.bin; (od -An -tx1 -v /tmp/msc_f.bin 2>/dev/null || hexdump -v -e '1/1 "%02x"' /tmp/msc_f.bin) | tr -d ' \\n'; rm -f /tmp/msc_f.bin
+echo; echo "##END"`;
+const boardScans = {};
+const macOkHex = h => /^[0-9a-f]{12}$/.test(h) && h !== '000000000000' && h !== 'ffffffffffff' && !(parseInt(h.slice(0, 2), 16) & 1);
+const fmtMacHex = h => h.match(/../g).join(':');
+async function boardScan(id) {
+  const d = db.devices[id]; if (!d) throw new Error('الجهاز مش موجود');
+  if (d.family !== 'openwrt') throw new Error('الأداة دي لأجهزة OpenWrt بس');
+  const out = String(await shellOn(d, BOARD_SCAN, 45000));
+  if (out.includes('NO_FACTORY')) throw new Error('مالقيتش جزء factory في الفلاشة بتاعة الجهاز ده');
+  const sec = n => (out.split('##' + n + '\n')[1] || '').split('\n##')[0].trim();
+  const part = sec('PART'); const m = part.match(/^mtd(\d+):\s*([0-9a-f]+)\s+([0-9a-f]+)\s+"([^"]+)"/i);
+  if (!m) throw new Error('مش قادر أقرا جدول الفلاشة');
+  const mtd = 'mtd' + m[1], size = parseInt(m[2], 16), name = m[4];
+  const flags = parseInt(sec('FLAGS') || '0', 16); const writable = !!(flags & 0x400);
+  const hex = sec('HEX').replace(/[^0-9a-f]/gi, '').toLowerCase(); const md5 = sec('MD5');
+  if (hex.length < 0x400 * 2) throw new Error('قراية factory ماكملتش');
+  const at = off => hex.slice(off * 2, off * 2 + 12);
+  const cells = new Map();
+  for (const l of sec('CELLS').split('\n').filter(Boolean)) {
+    const [p, lab, v] = l.split('|'); if (!/factory|art/i.test(lab || '') || !v || v.length < 16) continue;
+    const off = parseInt(v.slice(0, 8), 16), len = parseInt(v.slice(8, 16), 16);
+    if (/eeprom/i.test(p)) { if (!cells.has(off + 4)) cells.set(off + 4, { kind: 'wifi', why: 'eeprom ' + off.toString(16) }); }
+    else if (len === 6) cells.set(off, { kind: 'eth', why: 'DT ' + off.toString(16) });
+  }
+  for (const l of sec('PROPS').split('\n').filter(Boolean)) { const v = l.split('|')[1] || ''; if (v.length >= 16) { const off = parseInt(v.slice(8, 16), 16); if (off < size) cells.set(off, { kind: 'eth', why: 'mtd-mac-address ' + off.toString(16) }); } }
+  for (const base of [0, 0x8000]) { const id2 = hex.slice(base * 2 + 2, base * 2 + 4); if ((id2 === '76' || id2 === '79') && macOkHex(at(base + 4)) && !cells.has(base + 4)) cells.set(base + 4, { kind: 'wifi', why: 'MT' + id2 + hex.slice(base * 2, base * 2 + 2) }); }
+  const others = new Map();
+  for (const x of Object.values(db.devices)) if (x.id !== id) for (const f of [{ mac: x.mac }, ...(x.ifaces || [])]) if (f.mac) others.set(f.mac.toLowerCase(), label(x));
+  const list = [...cells.entries()].sort((a, b) => a[0] - b[0]).map(([off, c]) => { const h = at(off); return { off, hex: '0x' + off.toString(16), kind: c.kind, why: c.why, mac: macOkHex(h) ? fmtMacHex(h) : null, dupWith: macOkHex(h) ? others.get(fmtMacHex(h)) || null : null }; }).filter(c => c.mac);
+  if (!list.length) throw new Error('مالقيتش مكان الماك في factory للبورده دي');
+  const oui = list.find(c => c.kind === 'eth')?.mac.slice(0, 8) || list[0].mac.slice(0, 8);
+  const hx = n => n.toString(16).padStart(2, '0'); let nb, t = 0;
+  do { const r = crypto.randomBytes(3); nb = [hx(r[0]), hx(r[1]), hx(r[2] & 0xf0)]; if (++t > 50) throw new Error('مش قادر أعمل ماك جديد'); }
+  while ([...Array(16).keys()].some(k => others.has(`${oui}:${nb[0]}:${nb[1]}:${hx(parseInt(nb[2], 16) + k)}`)));
+  let e = 0, w = 2;
+  for (const c of list) { const k = c.kind === 'eth' ? Math.min(e++, 1) : w++; c.newMac = `${oui}:${nb[0]}:${nb[1]}:${hx(parseInt(nb[2], 16) + k)}`; }
+  boardScans[id] = { at: Date.now(), mtd, name, size, md5, hex, list };
+  const net = sec('NET').split('\n').filter(Boolean).map(l => { const [n, a] = l.split(' '); return { n, a }; }).filter(x => /^(br-lan|eth\d|lan\d|wan|wlan\d|phy\d)/.test(x.n));
+  return { ok: true, part: name, mtd, size, writable, list, net, hasOverride: net.some(x => /^8e:/.test(x.a)) };
+}
+async function boardWrite(id) {
+  const d = db.devices[id]; const s = boardScans[id];
+  if (!d || !s || Date.now() - s.at > 15 * 60e3) throw new Error('اعمل فحص الأول (الفحص القديم انتهى)');
+  try { fs.writeFileSync(path.join(BACKUP_DIR, `factory_${d.ip}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.hex`), s.hex); } catch {}
+  const oct = mac => mac.split(':').map(b => '\\' + parseInt(b, 16).toString(8).padStart(3, '0')).join('');
+  const patch = s.list.map(c => `printf '${oct(c.newMac)}' | dd of=/tmp/msc_n.bin bs=1 seek=${c.off} conv=notrunc 2>/dev/null`).join('\n');
+  const cmd = `dd if=/dev/${s.mtd} of=/tmp/msc_o.bin 2>/dev/null
+[ "$(md5sum /tmp/msc_o.bin | cut -c1-32)" = "${s.md5}" ] || { echo CHANGED; exit 0; }
+cp /tmp/msc_o.bin /tmp/msc_n.bin
+${patch}
+[ -f /etc/msc-factory-backup.bin ] || cp /tmp/msc_o.bin /etc/msc-factory-backup.bin
+mtd -q write /tmp/msc_n.bin ${s.name} 2>&1 || echo MTD_FAIL
+dd if=/dev/${s.mtd} of=/tmp/msc_c.bin 2>/dev/null
+if [ "$(md5sum /tmp/msc_c.bin | cut -c1-32)" = "$(md5sum /tmp/msc_n.bin | cut -c1-32)" ]; then echo WRITE_OK
+ for o in $(uci show network | grep -E "\\.macaddr='8e:" | cut -d= -f1); do uci -q delete $o; done
+ for o in $(uci show wireless | grep -E "\\.macaddr='8e:" | cut -d= -f1); do uci -q delete $o; done
+ uci commit network; uci commit wireless
+ ${REBOOT_BG}
+elif [ "$(md5sum /tmp/msc_c.bin | cut -c1-32)" = "${s.md5}" ]; then echo NOT_WRITTEN
+else echo VERIFY_FAIL; fi
+rm -f /tmp/msc_o.bin /tmp/msc_n.bin /tmp/msc_c.bin`;
+  const out = String(await shellOn(d, cmd, 60000));
+  if (out.includes('CHANGED')) throw new Error('محتوى factory اتغير من وقت الفحص — اعمل فحص تاني');
+  if (out.includes('NOT_WRITTEN') || (out.includes('MTD_FAIL') && !out.includes('WRITE_OK'))) throw new Error('جزء factory مقفول (read-only) في السوفت ده، ومحصلش أي تغيير. محتاج سوفت factory فيه مفتوح، أو تغيّره من Breed');
+  if (out.includes('VERIFY_FAIL')) { addInbox('crit', d, `⚠ كتابة factory مش مظبوطة على ${label(d)}`, 'ماتعملش ريستارت للجهاز — اضغط «رجّع الأصلي» من الدعم الفني'); throw new Error('الكتابة ماتأكدتش — ماتعملش ريستارت للجهاز، واضغط «رجّع الأصلي» دلوقتي'); }
+  if (!out.includes('WRITE_OK')) throw new Error(out.trim().slice(-300) || 'فشل');
+  d.macFixedAt = Date.now(); d.newMac = s.list[0].newMac; delete boardScans[id];
+  addInbox('info', d, `ماك البورده اتغير لـ ${label(d)}`, `${d.ip} — ${s.list.map(c => `${c.hex}: ${c.mac} ← ${c.newMac}`).join('\n')}\nنسخة الأصل على الجهاز في /etc/msc-factory-backup.bin`);
+  saveDb(); return { ok: true, list: s.list };
+}
+async function boardRestore(id) {
+  const d = db.devices[id]; if (!d) throw new Error('الجهاز مش موجود');
+  const out = String(await shellOn(d, `B=/etc/msc-factory-backup.bin; [ -f $B ] || B=/etc/msn-factory-backup.bin; [ -f $B ] || { echo NO_BACKUP; exit 0; }
+P=$(grep -iE '"(factory|art)"' /proc/mtd | head -1); L=$(echo "$P" | cut -d'"' -f2); N=$(echo "$P" | cut -d: -f1 | tr -dc 0-9)
+mtd -q write $B $L 2>&1
+dd if=/dev/mtd$N of=/tmp/msc_c.bin 2>/dev/null
+[ "$(md5sum /tmp/msc_c.bin | cut -c1-32)" = "$(md5sum $B | cut -c1-32)" ] && echo RESTORE_OK; rm -f /tmp/msc_c.bin`, 60000));
+  if (out.includes('NO_BACKUP')) throw new Error('مفيش نسخة احتياطية على الجهاز ده');
+  if (!out.includes('RESTORE_OK')) throw new Error('الإرجاع ماتأكدش: ' + out.trim().slice(-200));
+  addInbox('info', d, `رجع factory الأصلي لـ ${label(d)}`, 'اعمل ريستارت للجهاز عشان يرجع للماك القديم'); return { ok: true };
+}
+app.post('/api/support/scan', auth('operator'), async (req, res) => { try { res.json(await boardScan(req.body.id)); } catch (e) { res.json({ ok: false, error: errAr(e.message) }); } });
+app.post('/api/support/write', auth('admin'), async (req, res) => { audit(req, 'ماك البورده الدائم', label(db.devices[req.body.id])); try { res.json(await boardWrite(req.body.id)); } catch (e) { res.json({ ok: false, error: errAr(e.message) }); } });
+app.post('/api/support/restore', auth('admin'), async (req, res) => { audit(req, 'رجوع factory الأصلي', label(db.devices[req.body.id])); try { res.json(await boardRestore(req.body.id)); } catch (e) { res.json({ ok: false, error: errAr(e.message) }); } });
 app.get('/api/l2', auth(), (req, res) => { const loop = loopReport(); res.json({ ok: true, run: l2Run, at: db.l2?.at || null, scanned: db.l2?.scanned || 0, errors: db.l2?.errors || [], loop, dups: dupClusters() }); });
 app.post('/api/l2/scan', auth('operator'), (req, res) => { l2Scan(req.user.username); res.json({ ok: true }); });
 app.post('/api/l2/newmac', auth('operator'), async (req, res) => {

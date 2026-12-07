@@ -153,7 +153,7 @@ async function logout() { await api('logout', {}); try { localStorage.removeItem
 const NAV = [
   ['المتابعة', [['home', '🏠', 'لوحة التحكم'], ['devices', '🖧', 'أجهزة الشبكة'], ['map', '🗺️', 'الطوبولوجيا والخريطة'], ['traffic', '📈', 'مراقبة الترافيك']]],
   ['الاكتشاف', [['discover', '🔍', 'البحث عن أجهزة'], ['detected', '📡', 'ظهرت على الشبكة']]],
-  ['الصيانة', [['apcheck', '🩺', 'فحص الأكسسات'], ['stuck', '🧲', 'الأجهزة المعلّقة'], ['loop', '🔁', 'كشف اللوب'], ['dupmac', '🧬', 'الماكات المكررة'], ['ping', '📶', 'اختبار Ping']]],
+  ['الصيانة', [['apcheck', '🩺', 'فحص الأكسسات'], ['stuck', '🧲', 'الأجهزة المعلّقة'], ['loop', '🔁', 'كشف اللوب'], ['dupmac', '🧬', 'الماكات المكررة'], ['support', '🧰', 'الدعم الفني'], ['ping', '📶', 'اختبار Ping']]],
   ['الريستارت والأوامر', [['smart', '⏰', 'الريستارت الذكي'], ['ops', '⚙️', 'الأوامر والمجدول']]],
   ['التنبيهات', [['alerts', '🔔', 'التنبيهات والحوادث'], ['policy', '🛡️', 'سياسات التنبيه']]],
   ['النظام', [['groups', '🏷️', 'المجموعات'], ['settings', '🛠️', 'الإعدادات'], ['audit', '📜', 'سجل العمليات']]],
@@ -164,7 +164,7 @@ const BOT = ['home', 'devices', 'alerts', 'apcheck', 'smart'];
 const isOp = () => ME && (ME.role === 'admin' || ME.role === 'operator');
 const isAdmin = () => ME && ME.role === 'admin';
 let refreshT = null;
-async function start() { await loadState(); render(); clearInterval(refreshT); refreshT = setInterval(async () => { await loadState(); checkAlerts(); if (document.hidden || $('.modal')) return; if (['home', 'devices', 'map'].includes(PAGE)) renderPage(); updBadges(); }, 8000); checkAlerts(); if (window.MSC && MSC.keepAlive) try { MSC.keepAlive(!!SND.get().bg); } catch {} }
+async function start() { await loadState(); if (ST && !ST.setupDone && isAdmin()) PAGE = 'wizard'; render(); clearInterval(refreshT); refreshT = setInterval(async () => { await loadState(); checkAlerts(); if (document.hidden || $('.modal')) return; if (['home', 'devices', 'map'].includes(PAGE)) renderPage(); updBadges(); }, 8000); checkAlerts(); if (window.MSC && MSC.keepAlive) try { MSC.keepAlive(!!SND.get().bg); } catch {} }
 // لما البرنامج يتحدث، الصفحة المفتوحة بتعمل ريفريش لوحدها علشان تاخد النسخة الجديدة
 let PAGE_VER = null;
 async function loadState() { try { const s = await api('state'); if (s.ok) { if (!LOCAL && PAGE_VER && s.version !== PAGE_VER) { location.reload(); return; } PAGE_VER = PAGE_VER || s.version; ST = s; } } catch {} }
@@ -190,7 +190,7 @@ function render() {
 function head(title, extra = '') { const pi = pageInfo(PAGE); return `<div class="top"><button class="btn sm mnu" onclick="document.body.classList.add('drawer')">☰</button><div style="flex:1;min-width:0">${pi.sec ? `<div class="crumb">${pi.sec}</div>` : ''}<h1>${title}</h1></div>${extra}<button class="btn sm" id="sndBtn" onclick="muteMenu()" title="الصوت والكتم">${sndLabel()}</button><button class="btn sm" onclick="toggleTheme()" title="الثيم">🌓</button></div>`; }
 function renderPage() {
   const el = $('#page'); if (!el) return;
-  const f = { detected: pDetected, ping: pPing, policy: pPolicy, groups: pGroups, audit: pAudit, home: pHome, devices: pDevices, stuck: pStuck, apcheck: pApcheck, loop: pLoop, dupmac: pDupmac, smart: pSmart, map: pMap, discover: pDiscover, alerts: pAlerts, traffic: pTraffic, ops: pOps, settings: pSettings }[PAGE] || pHome;
+  const f = { wizard: pWizard, support: pSupport, detected: pDetected, ping: pPing, policy: pPolicy, groups: pGroups, audit: pAudit, home: pHome, devices: pDevices, stuck: pStuck, apcheck: pApcheck, loop: pLoop, dupmac: pDupmac, smart: pSmart, map: pMap, discover: pDiscover, alerts: pAlerts, traffic: pTraffic, ops: pOps, settings: pSettings }[PAGE] || pHome;
   f(el);
 }
 const devById = id => ST.devices.find(d => d.id === id);
@@ -583,6 +583,48 @@ async function pAudit(el) {
   <div class="card" style="padding:6px"><div class="tw"><table><thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>التفاصيل</th></tr></thead><tbody>${L.slice(0, 500).map(a => `<tr style="cursor:default"><td class="xs">${fmtT(a.at)}</td><td><b>${esc(a.user)}</b></td><td>${esc(a.action)}</td><td class="xs">${esc(a.detail)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">لسه مفيش عمليات</td></tr>'}</tbody></table></div></div>`;
 }
 
+
+/* ---------- الإعداد الأولي (لأي حد عنده شبكة) ---------- */
+let WZ = null;
+async function pWizard(el) {
+  if (!WZ) {
+    const r = await api('wizard'); if (!r.ok) return;
+    let sug = r.suggested;
+    if (LOCAL && window.MSC && MSC.myIps) { try { sug = JSON.parse(MSC.myIps()).map(x => x.ip.replace(/\.\d+$/, '.2-254')); } catch {} }
+    WZ = { name: r.networkName === 'شبكتي' ? '' : r.networkName, ranges: (r.ranges.length ? r.ranges : sug).join('\n'), sug };
+  }
+  el.innerHTML = `<div style="max-width:760px;margin:0 auto"><div style="text-align:center;margin:10px 0 18px"><div class="logo" style="margin:0 auto 10px;width:64px;height:64px;font-size:22px">MS</div><h2 style="margin:0">أهلًا بيك في M saeed Core</h2><div class="muted">ظبّط البرنامج على شبكتك في دقيقة — وتقدر تغيّر كل حاجة بعدين من الإعدادات</div></div>
+  <div class="card"><h3>1️⃣ اسم الشبكة</h3><input id="wz_n" value="${esc(WZ.name)}" placeholder="مثلاً: شبكة النور"></div>
+  <div class="card"><h3>2️⃣ رينجات الأجهزة</h3><div class="muted sm">كل سطر رينج — زي <span class="ltr">192.168.1.2-254</span> أو <span class="ltr">192.168.90.0/24</span>. حطّينا لك رينج الكمبيوتر ده، ضيف رينجات الأكسسات بتاعتك.</div><textarea id="wz_r" style="margin-top:8px">${esc(WZ.ranges)}</textarea>${WZ.sug.length ? `<div class="xs muted" style="margin-top:4px">شبكات الجهاز ده: <span class="ltr">${WZ.sug.join(' · ')}</span></div>` : ''}</div>
+  <div class="card"><h3>3️⃣ يوزرات الأجهزة</h3><div class="muted sm">علشان البرنامج يدخل على الأجهزة ويجيب بياناتها ويعمل ريستارت. سيب الباسورد فاضي لو الجهاز من غير باسورد. تقدر تضيف باسوردات تانية بعدين من الإعدادات ← اليوزرات.</div>
+   <div class="tw" style="margin-top:8px"><table><thead><tr><th>النوع</th><th>اليوزر</th><th>الباسورد</th></tr></thead><tbody>${[['openwrt', 'OpenWrt', 'root'], ['airos', 'Ubiquiti airOS', 'ubnt'], ['mikrotik', 'MikroTik (API)', 'admin'], ['ddwrt', 'DD-WRT', 'root'], ['realtek', 'Realtek', 'admin']].map(([k, n, u]) => `<tr style="cursor:default"><td><b>${n}</b></td><td><input id="wz_u_${k}" style="direction:ltr" value="${u}"></td><td><input id="wz_p_${k}" type="password" style="direction:ltr" placeholder="فاضي = من غير باسورد"></td></tr>`).join('')}</tbody></table></div></div>
+  <div class="card"><h3>4️⃣ تليجرام (اختياري)</h3><div class="muted sm">علشان التنبيهات توصلك على الموبايل. اعمل بوت من @BotFather وخد التوكن، وابعت للبوت أي رسالة وخد الـ Chat ID.</div><div class="fr" style="margin-top:8px"><div><label class="f">توكن البوت</label><input id="wz_tt" style="direction:ltr"></div><div><label class="f">Chat ID</label><input id="wz_tc" style="direction:ltr"></div></div></div>
+  ${ME.defaultPass ? `<div class="card"><h3>5️⃣ كلمة سر جديدة للدخول (مستحسن)</h3><div class="muted sm">انت داخل بـ admin / admin — غيّرها علشان محدش غيرك يدخل.</div><input id="wz_np" type="password" style="margin-top:8px" placeholder="سيبها فاضية لو مش عايز تغيّرها دلوقتي"></div>` : ''}
+  <div class="card"><label class="row"><input type="checkbox" class="chk" id="wz_d" checked> ابدأ اكتشاف الأجهزة على الرينجات دي بعد الحفظ</label>
+  <div class="row" style="margin-top:14px"><button class="btn p" onclick="saveWizard()">✅ حفظ وابدأ</button><button class="btn" onclick="act('wizard',{}).then(()=>{ST.setupDone=true;go('home')})">تخطّي</button></div></div></div>`;
+}
+async function saveWizard() {
+  const creds = []; for (const k of ['openwrt', 'airos', 'mikrotik', 'ddwrt', 'realtek']) { const u = $('#wz_u_' + k).value.trim(); if (u) creds.push({ family: k, user: u, pass: $('#wz_p_' + k).value }); }
+  const disc = $('#wz_d').checked;
+  const r = await act('wizard', { networkName: $('#wz_n').value.trim() || 'شبكتي', ranges: $('#wz_r').value.split('\n'), creds, tgToken: $('#wz_tt').value, tgChat: $('#wz_tc').value, newPass: $('#wz_np')?.value || '', discover: disc }, 'اتحفظ ✅');
+  if (r) { WZ = null; await loadState(); go(disc ? 'discover' : 'home'); }
+}
+
+/* ---------- الدعم الفني: ماك البورده الدائم ---------- */
+let SUP = { id: '', r: null };
+function pSupport(el) {
+  const D = ST.devices.filter(d => d.family === 'openwrt').sort((a, b) => a.ip.localeCompare(b.ip, 'en', { numeric: true })); const R = SUP.r;
+  el.innerHTML = head('الدعم الفني — ماك البورده') + `<div class="card"><div class="muted sm">لما جهازين يطلعوا بنفس الماك من المصنع (أو الفلاشة اتنسخت)، «الماكات المكررة» بتغيّر الماك مؤقت في الإعدادات. هنا بتغيّره <b>دائم في جزء factory</b> في الفلاشة — بيفضل حتى بعد ضبط المصنع أو تغيير السوفت.<br>⚠️ قبل الكتابة البرنامج بياخد نسخة من الأصل على الجهاز نفسه، وتقدر ترجّعها من زرار «رجّع الأصلي».</div>
+   <div class="row" style="margin-top:10px"><select id="sp_d" style="max-width:420px" onchange="SUP.id=this.value;SUP.r=null"><option value="">اختار جهاز OpenWrt</option>${D.map(d => `<option value="${d.id}" ${d.id === SUP.id ? 'selected' : ''}>${esc(dname(d))} — ${d.ip}</option>`).join('')}</select><button class="btn p" onclick="supScan()">🔍 افحص الماك</button></div></div>
+  ${R ? `<div class="card"><h3>${esc(R.part)} <span class="xs muted ltr">${R.mtd} · ${Math.round(R.size / 1024)}KB</span> ${R.writable ? '<span class="pill up">قابل للكتابة</span>' : '<span class="pill down">مقفول (read-only)</span>'}</h3>
+   <div class="tw"><table><thead><tr><th>المكان</th><th>النوع</th><th>الماك الحالي</th><th>الماك الجديد</th><th>ملاحظة</th></tr></thead><tbody>${R.list.map(c => `<tr style="cursor:default"><td class="ltr xs">${c.hex}</td><td>${c.kind === 'eth' ? 'كابل' : 'وايرلس'}</td><td class="ltr">${c.mac}</td><td class="ltr t-up">${c.newMac}</td><td class="xs">${c.dupWith ? `<span class="t-down">مكرر مع ${esc(c.dupWith)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
+   ${R.hasOverride ? '<div class="sm" style="margin-top:8px">ℹ️ الجهاز عليه ماك مؤقت من «الماكات المكررة» — هيتشال بعد الكتابة ويبقى الماك الدائم الجديد.</div>' : ''}
+   ${isAdmin() ? `<div class="row" style="margin-top:12px">${R.writable ? `<button class="btn p" onclick="supWrite()">💾 اكتب الماك الجديد دائم واعمل ريستارت</button>` : '<span class="sm t-down">جزء factory مقفول في السوفت ده — محتاج سوفت factory فيه مفتوح أو تغيّره من Breed</span>'}<button class="btn" onclick="supRestore()">↩️ رجّع الأصلي</button></div>` : '<div class="sm muted">الكتابة للمدير بس</div>'}</div>` : ''}`;
+}
+async function supScan() { SUP.id = $('#sp_d').value; if (!SUP.id) return toast('اختار جهاز'); toast('بيقرا الفلاشة…'); const r = await act('support/scan', { id: SUP.id }); SUP.r = r || null; renderPage(); }
+async function supWrite() { if (!confirm('هيكتب الماك الجديد في الفلاشة ويعمل ريستارت. تكمل؟')) return; toast('بيكتب…'); const r = await act('support/write', { id: SUP.id }, '✅ اتكتب — الجهاز بيعمل ريستارت'); if (r) { SUP.r = null; renderPage(); } }
+async function supRestore() { if (!confirm('ترجّع factory الأصلي للجهاز ده؟')) return; const r = await act('support/restore', { id: SUP.id }, '✅ رجع الأصلي — اعمل ريستارت للجهاز'); if (r) { SUP.r = null; renderPage(); } }
+
 /* ---------- الخريطة ---------- */
 let MAPV = 'tree', COLL = new Set();
 function pMap(el) {
@@ -866,7 +908,7 @@ async function pSettings(el) {
   if (isAdmin() && !['sites', 'about', 'sound'].includes(STAB)) { const r = await api('settings'); SET = r; }
   const S = SET?.settings;
   if (STAB === 'general') sb.innerHTML = `<div class="card"><div class="fr"><div><label class="f">اسم الشبكة</label><input id="g_n" value="${esc(S.networkName)}"></div><div><label class="f">الفحص كل (ثانية)</label><input id="g_i" type="number" value="${S.intervalSec}"></div><div><label class="f">مهلة الرد (ms)</label><input id="g_t" type="number" value="${S.timeoutMs}"></div><div><label class="f">يتحسب واقع بعد كام فشل ورا بعض</label><input id="g_f" type="number" value="${S.failThreshold}"></div><div><label class="f">قراية الترافيك كل (ثانية)</label><input id="g_tr" type="number" value="${S.trafficSec}"></div></div>
-   <label class="f">رينجات الاكتشاف الافتراضية (كل سطر رينج)</label><textarea id="g_r">${esc(S.ranges.join('\n'))}</textarea><button class="btn p" style="margin-top:12px" onclick="saveSet({networkName:$('#g_n').value,intervalSec:+$('#g_i').value,timeoutMs:+$('#g_t').value,failThreshold:+$('#g_f').value,trafficSec:+$('#g_tr').value,ranges:$('#g_r').value.split('\\n')})">حفظ</button></div>`;
+   <button class="btn sm" style="margin-top:10px" onclick="WZ=null;go('wizard')">🧭 افتح الإعداد الأولي تاني</button><label class="f">رينجات الاكتشاف الافتراضية (كل سطر رينج)</label><textarea id="g_r">${esc(S.ranges.join('\n'))}</textarea><button class="btn p" style="margin-top:12px" onclick="saveSet({networkName:$('#g_n').value,intervalSec:+$('#g_i').value,timeoutMs:+$('#g_t').value,failThreshold:+$('#g_f').value,trafficSec:+$('#g_tr').value,ranges:$('#g_r').value.split('\\n')})">حفظ</button></div>`;
   if (STAB === 'sites') sb.innerHTML = `<div class="card">${isOp() ? `<button class="btn p sm" onclick="siteEdit()">+ موقع</button>` : ''}<div class="list" style="margin-top:8px">${ST.sites.map(s => `<div class="it" onclick="${isOp() ? `siteEdit('${s.id}')` : ''}">📍<div class="sp"><b>${esc(s.name)}</b><div class="xs muted">${ST.devices.filter(d => d.siteId === s.id).length} جهاز ${s.lat != null ? `· <span class="ltr">${s.lat}, ${s.lng}</span>` : ''}</div></div></div>`).join('') || '<div class="muted">مفيش مواقع — المواقع بتقسّم الأجهزة (برج، شارع، منطقة…)</div>'}</div></div>`;
   if (STAB === 'creds') { window._cg = credGroups(S.creds); credUI(sb); }
   if (STAB === 'tg') { const T = S.telegram; const ck = (k, t) => `<label class="row sm" style="margin:6px 0"><input type="checkbox" class="chk" id="tg_${k}" ${T[k] ? 'checked' : ''}> ${t}</label>`;

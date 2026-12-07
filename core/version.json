@@ -1,11 +1,11 @@
 {
- "version": "1.6.1",
- "notes": "أول تشغيل: admin / admin",
+ "version": "1.7.0",
+ "notes": "إعداد أولي لأي شبكة جديدة + الدعم الفني (ماك البورده الدائم)",
  "files": {
-  "server.js": "f73c3be38b838a9c5f1b83072ae7839e46c1631be0d229498bb43bb97a404271",
-  "package.json": "19992a73247e9a9cd6fee25b02be036cd9d30323fa8a203f79ad038198e11e7d",
-  "public/index.html": "10e4448754bd0446148e3970c87d0a46fcb3b8ccdd7dbbf7155aea72eee0c196",
-  "public/engine.js": "e74105cf44d302a3a5cb8c01c9c3ebe0c31092a2865350e32dc8ffe8c9ef15a3",
+  "server.js": "21b288fee90f58a57d63c180fe0dbebae72df8bf2db5932269c5e14ec1763d4a",
+  "package.json": "7c08a3f2795c423f3c45e0586ed289942896f4717e9acc4b100ffee2011e7a4d",
+  "public/index.html": "f98cd616dc38fadec6af2f8111f9fb0c23b1b653eef9a97e02cc43b99f04b788",
+  "public/engine.js": "ea125204474beb27e1a79773c33469506b14a54838ee22bfce210117a238ddc6",
   "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
