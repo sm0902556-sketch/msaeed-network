@@ -413,6 +413,19 @@ async function fixMac(ids, name) { if (!confirm(`${name ? name + ': ' : ''}يا�
 function fixDups() { const ids = []; const seen = new Set(); for (const c of window._dups || []) for (const d of c.devices.slice(1)) if (!d.macFixedAt && !seen.has(d.id)) { seen.add(d.id); ids.push(d.id); } fixMac(ids, `${ids.length} جهاز`); }
 
 
+
+/* ---------- اختيار الوقت (ساعة/دقيقة/ص-م) — بدل خانة الوقت اللي بتتلخبط في فايرفوكس مع العربي ---------- */
+function timePick(id, v = '') {
+  const [h, m] = String(v || '').split(':').map(Number); const has = !isNaN(h);
+  const h12 = has ? ((h % 12) || 12) : '', pm = has && h >= 12;
+  return `<span style="display:inline-flex;gap:6px;align-items:center;direction:rtl"><span style="display:inline-flex;gap:4px;align-items:center;direction:ltr"><select id="${id}_h" style="width:auto"><option value="">--</option>${[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(x => `<option ${x === h12 ? 'selected' : ''}>${x}</option>`).join('')}</select><b>:</b><select id="${id}_m" style="width:auto">${Array.from({ length: 12 }, (_, i) => i * 5).concat(has && m % 5 ? [m] : []).sort((a, b) => a - b).map(x => `<option value="${x}" ${has && x === m ? 'selected' : ''}>${String(x).padStart(2, '0')}</option>`).join('')}</select></span><select id="${id}_a" style="width:auto"><option value="am" ${has && !pm ? 'selected' : ''}>صباحًا</option><option value="pm" ${pm ? 'selected' : ''}>مساءً</option></select></span>`;
+}
+function readTime(id) {
+  const h = $(`#${id}_h`)?.value; if (!h) return ''; let H = Number(h) % 12; if ($(`#${id}_a`).value === 'pm') H += 12;
+  return `${String(H).padStart(2, '0')}:${String(Number($(`#${id}_m`).value)).padStart(2, '0')}`;
+}
+const t12 = v => { if (!v) return ''; const [h, m] = v.split(':').map(Number); return `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'مساءً' : 'صباحًا'}`; };
+
 /* ---------- الريستارت الذكي ---------- */
 let smT = null;
 async function pSmart(el) {
@@ -427,8 +440,8 @@ async function pSmart(el) {
    <div class="row"><span class="dot ${S.enabled ? 's-up' : 's-unknown'}"></span><b>${S.enabled ? 'شغال' : 'متوقف'}</b><span class="muted sm">· ${r.count} جهاز (${r.up} شغال دلوقتي)</span></div></div>
   ${J ? `<div class="card"><h3>⏳ شغال دلوقتي</h3><div class="list">${jobRow(J)}</div></div>` : ''}
   ${L ? `<div class="card"><h3>آخر مرة: ${fmtT(L.at)}</h3><div class="sm">${L.total} جهاز${L.skipped?.length ? ` · اتخطى ${L.skipped.length} (${L.skipped.slice(0, 6).map(x => esc(x.name) + ' — ' + esc(x.why)).join('، ')})` : ''}</div>${L.verify ? `<div class="sm" style="margin-top:6px">${L.verify.notBack.length ? `<span class="t-down">❌ مارجعش ${L.verify.notBack.length}:</span> ${L.verify.notBack.map(x => `<a style="cursor:pointer" onclick="devModal('${x.id}')">${esc(x.name)}</a> <span class="ltr xs">${x.ip}</span>`).join('، ')}` : '<span class="t-up">✅ كل الأجهزة رجعت</span>'}</div>` : L && !J ? '<div class="xs muted" style="margin-top:6px">بيتأكد إن الأجهزة رجعت…</div>' : ''}</div>` : ''}
-  ${A ? `<div class="card"><h3>⏰ المواعيد</h3><div class="row" id="smTimes">${S.times.map((t, i) => `<span class="tag" style="font-size:15px;padding:5px 12px"><span class="ltr">${t}</span> <a style="cursor:pointer;color:var(--bad)" onclick="_sm.times.splice(${i},1);smSave()">✕</a></span>`).join('') || '<span class="muted sm">مفيش مواعيد</span>'}</div>
-    <div class="row" style="margin-top:10px"><input type="time" id="smNew" style="width:auto;direction:ltr" value="04:00"><button class="btn sm p" onclick="_sm.times.push($('#smNew').value);smSave()">+ ضيف ميعاد</button></div>
+  ${A ? `<div class="card"><h3>⏰ المواعيد</h3><div class="row" id="smTimes">${S.times.map((t, i) => `<span class="tag" style="font-size:15px;padding:5px 12px"><span>${t12(t)}</span> <a style="cursor:pointer;color:var(--bad)" onclick="_sm.times.splice(${i},1);smSave()">✕</a></span>`).join('') || '<span class="muted sm">مفيش مواعيد</span>'}</div>
+    <div class="row" style="margin-top:10px">${timePick('smNew', '07:00')}<button class="btn sm p" onclick="const t=readTime('smNew');if(!t)return toast('اختار الساعة');_sm.times.push(t);smSave()">+ ضيف ميعاد</button></div>
     <label class="f" style="margin-top:12px">الأيام (سيبها فاضية = كل يوم)</label><div class="row">${DAYS.map((d, i) => `<label class="row sm"><input type="checkbox" class="chk" ${S.days.includes(i) ? 'checked' : ''} onchange="this.checked?_sm.days.push(${i}):_sm.days=_sm.days.filter(x=>x!==${i});smSave(1)"> ${d}</label>`).join('')}</div></div>
    <div class="card"><h3>⚙️ الإعدادات</h3>
     <label class="f">الأنواع اللي تتعمل ريستارت</label><div class="row">${Object.entries(fams).map(([k, n]) => `<label class="row sm"><input type="checkbox" class="chk" ${S.families.includes(k) ? 'checked' : ''} onchange="this.checked?_sm.families.push('${k}'):_sm.families=_sm.families.filter(x=>x!=='${k}');smSave(1)"> ${n}</label>`).join('')}</div>
@@ -554,7 +567,7 @@ async function pOps(el) {
   }
   if (OTAB === 'sched') {
     const r = await api('schedules');
-    ob.innerHTML = `<div class="card">${isAdmin() ? `<button class="btn p sm" onclick="schedEdit()">+ مجدول جديد</button>` : ''}<div class="list" style="margin-top:10px">${r.list.map(s => `<div class="it" onclick="${isAdmin() ? `schedEdit('${s.id}')` : ''}"><span class="dot ${s.enabled ? 's-up' : 's-unknown'}"></span><div class="sp"><b>${esc(s.name)}</b><div class="xs muted">${esc(ST.actions[s.action]?.name || '')} · الساعة <span class="ltr">${s.time}</span> · ${s.days?.length ? s.days.map(x => DAYS[x]).join('، ') : 'كل يوم'} · ${tgtText(s.target)}</div></div><span class="xs muted">${s.lastRun ? 'آخر مرة ' + ago(s.lastRun) : ''}</span>${isAdmin() ? `<button class="btn sm" onclick="event.stopPropagation();act('schedules/run',{id:'${s.id}'},'اشتغل دلوقتي')">▶️</button>` : ''}</div>`).join('') || '<div class="muted">مفيش مواعيد — مثلاً ريستارت كل الأكسسات الساعة 4 الفجر</div>'}</div></div>`;
+    ob.innerHTML = `<div class="card">${isAdmin() ? `<button class="btn p sm" onclick="schedEdit()">+ مجدول جديد</button>` : ''}<div class="list" style="margin-top:10px">${r.list.map(s => `<div class="it" onclick="${isAdmin() ? `schedEdit('${s.id}')` : ''}"><span class="dot ${s.enabled ? 's-up' : 's-unknown'}"></span><div class="sp"><b>${esc(s.name)}</b><div class="xs muted">${esc(ST.actions[s.action]?.name || '')} · الساعة ${t12(s.time)} · ${s.days?.length ? s.days.map(x => DAYS[x]).join('، ') : 'كل يوم'} · ${tgtText(s.target)}</div></div><span class="xs muted">${s.lastRun ? 'آخر مرة ' + ago(s.lastRun) : ''}</span>${isAdmin() ? `<button class="btn sm" onclick="event.stopPropagation();act('schedules/run',{id:'${s.id}'},'اشتغل دلوقتي')">▶️</button>` : ''}</div>`).join('') || '<div class="muted">مفيش مواعيد — مثلاً ريستارت كل الأكسسات الساعة 4 الفجر</div>'}</div></div>`;
   }
   if (OTAB === 'jobs') {
     const r = await api('ops/jobs'); const all = [...r.live.filter(j => j.running), ...r.history];
@@ -571,7 +584,7 @@ async function runOps() {
 async function liveJobs() { const box = $('#live'); if (!box) return; const r = await api('ops/jobs'); box.innerHTML = r.live.length ? `<div class="card"><h3>آخر العمليات</h3><div class="list">${r.live.slice(0, 6).map(jobRow).join('')}</div></div>` : ''; clearTimeout(opsT); if (r.live.some(j => j.running)) opsT = setTimeout(liveJobs, 1500); }
 async function schedEdit(id) {
   const s = id ? (await api('schedules')).list.find(x => x.id === id) : { name: 'ريستارت الفجر', time: '04:00', days: [], action: 'reboot', target: { type: 'all' }, gapSec: 5, enabled: true };
-  modal(`<h3>${id ? 'تعديل' : 'مجدول جديد'}</h3><div class="fr"><div><label class="f">الاسم</label><input id="s_n" value="${esc(s.name)}"></div><div><label class="f">الساعة</label><input id="s_t" type="time" value="${s.time}" style="direction:ltr"></div>
+  modal(`<h3>${id ? 'تعديل' : 'مجدول جديد'}</h3><div class="fr"><div><label class="f">الاسم</label><input id="s_n" value="${esc(s.name)}"></div><div><label class="f">الساعة</label>${timePick('s_t', s.time)}</div>
   <div><label class="f">الأمر</label><select id="s_a">${opts(Object.fromEntries(Object.entries(ST.actions).map(([k, a]) => [k, a.name])), s.action)}</select></div><div><label class="f">ثواني بين الأجهزة</label><input id="s_g" type="number" value="${s.gapSec ?? 5}"></div></div>
   ${targetUI('st', s.target)}<label class="f">الأيام (سيبها فاضية = كل يوم)</label><div class="row">${DAYS.map((d, i) => `<label class="row sm"><input type="checkbox" class="chk sd" value="${i}" ${(s.days || []).includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
   <label class="f">أمر SSH (لو الأمر «أمر SSH»)</label><input id="s_c" style="direction:ltr" value="${esc(s.cmd || '')}">
@@ -579,7 +592,7 @@ async function schedEdit(id) {
   <div class="row" style="margin-top:14px"><button class="btn p" onclick="saveSched('${id || ''}')">حفظ</button>${id ? `<button class="btn r" onclick="if(confirm('تمسحه؟'))act('schedules/delete',{id:'${id}'},'اتمسح').then(()=>{closeModal();renderPage()})">مسح</button>` : ''}<button class="btn" onclick="closeModal()">إلغاء</button></div>`);
   tgtVal('st', s.target?.value);
 }
-async function saveSched(id) { const b = { id: id || undefined, name: $('#s_n').value, time: $('#s_t').value, action: $('#s_a').value, gapSec: Number($('#s_g').value), target: getTarget('st'), days: [...document.querySelectorAll('.sd:checked')].map(x => +x.value), cmd: $('#s_c').value, enabled: $('#s_e').checked }; if (await act('schedules', b, 'اتحفظ ✅')) { closeModal(); renderPage(); } }
+async function saveSched(id) { const b = { id: id || undefined, name: $('#s_n').value, time: readTime('s_t'), action: $('#s_a').value, gapSec: Number($('#s_g').value), target: getTarget('st'), days: [...document.querySelectorAll('.sd:checked')].map(x => +x.value), cmd: $('#s_c').value, enabled: $('#s_e').checked }; if (await act('schedules', b, 'اتحفظ ✅')) { closeModal(); renderPage(); } }
 
 
 /* ---------- الإشعارات الصوتية ---------- */
@@ -719,7 +732,7 @@ async function pSettings(el) {
   if (STAB === 'sites') sb.innerHTML = `<div class="card">${isOp() ? `<button class="btn p sm" onclick="siteEdit()">+ موقع</button>` : ''}<div class="list" style="margin-top:8px">${ST.sites.map(s => `<div class="it" onclick="${isOp() ? `siteEdit('${s.id}')` : ''}">📍<div class="sp"><b>${esc(s.name)}</b><div class="xs muted">${ST.devices.filter(d => d.siteId === s.id).length} جهاز ${s.lat != null ? `· <span class="ltr">${s.lat}, ${s.lng}</span>` : ''}</div></div></div>`).join('') || '<div class="muted">مفيش مواقع — المواقع بتقسّم الأجهزة (برج، شارع، منطقة…)</div>'}</div></div>`;
   if (STAB === 'creds') { window._cg = credGroups(S.creds); credUI(sb); }
   if (STAB === 'tg') { const T = S.telegram; const ck = (k, t) => `<label class="row sm" style="margin:6px 0"><input type="checkbox" class="chk" id="tg_${k}" ${T[k] ? 'checked' : ''}> ${t}</label>`;
-    sb.innerHTML = `<div class="card">${ck('enabled', '<b>تفعيل تنبيهات تليجرام</b>')}<div class="fr"><div><label class="f">توكن البوت (من @BotFather)</label><input id="tg_tok" style="direction:ltr" value="${esc(T.token)}"></div><div><label class="f">Chat ID</label><input id="tg_chat" style="direction:ltr" value="${esc(T.chatId)}"></div><div><label class="f">ساعات الهدوء من</label><input id="tg_qf" type="time" value="${T.quietFrom}"></div><div><label class="f">لحد</label><input id="tg_qt" type="time" value="${T.quietTo}"></div></div>
+    sb.innerHTML = `<div class="card">${ck('enabled', '<b>تفعيل تنبيهات تليجرام</b>')}<div class="fr"><div><label class="f">توكن البوت (من @BotFather)</label><input id="tg_tok" style="direction:ltr" value="${esc(T.token)}"></div><div><label class="f">Chat ID</label><input id="tg_chat" style="direction:ltr" value="${esc(T.chatId)}"></div><div><label class="f">ساعات الهدوء من</label>${timePick('tg_qf', T.quietFrom)}</div><div><label class="f">لحد</label>${timePick('tg_qt', T.quietTo)}</div></div>
     <div style="margin-top:10px">${ck('notifyDown', '🔴 لما جهاز يقع (السبب بس، مش كل اللي وراه)')}${ck('notifyAffected', '🟠 الأجهزة المتأثرة كمان')}${ck('notifyUp', '🟢 لما يرجع')}${ck('notifyPorts', '🔌 لما بورت مايكروتك متراقب يقع')}${ck('notifyReboot', '🔄 نتيجة الريستارت المجدول والجماعي')}</div>
     <div class="muted xs">في ساعات الهدوء بيبعت الواقع بس. الرسايل اللي ماتبعتتش بتفضل في الطابور وبيعيد المحاولة.</div>
     <div class="row" style="margin-top:12px"><button class="btn p" onclick="saveTg()">حفظ</button><button class="btn" onclick="act('telegram/test',{},'اتبعتت رسالة تجربة ✅')">تجربة</button></div></div>`; }
@@ -738,7 +751,7 @@ async function pSettings(el) {
     <div class="row" style="justify-content:center;margin-top:14px"><button class="btn sm" onclick="toggleTheme()">🌓 الثيم</button>${window.MSC ? `<button class="btn sm" onclick="MSC.changeServer()">${LOCAL ? 'تغيير طريقة التشغيل' : 'تغيير عنوان الكمبيوتر'}</button>` : ''}<button class="btn sm r" onclick="logout()">تسجيل خروج</button></div></div>`; }
 }
 async function saveSet(s) { if (await act('settings', { settings: s }, 'اتحفظ ✅')) { await loadState(); render(); } }
-function saveTg() { const g = k => $('#tg_' + k).checked; saveSet({ telegram: { enabled: g('enabled'), notifyDown: g('notifyDown'), notifyAffected: g('notifyAffected'), notifyUp: g('notifyUp'), notifyPorts: g('notifyPorts'), notifyReboot: g('notifyReboot'), token: $('#tg_tok').value, chatId: $('#tg_chat').value, quietFrom: $('#tg_qf').value, quietTo: $('#tg_qt').value } }); }
+function saveTg() { const g = k => $('#tg_' + k).checked; saveSet({ telegram: { enabled: g('enabled'), notifyDown: g('notifyDown'), notifyAffected: g('notifyAffected'), notifyUp: g('notifyUp'), notifyPorts: g('notifyPorts'), notifyReboot: g('notifyReboot'), token: $('#tg_tok').value, chatId: $('#tg_chat').value, quietFrom: readTime('tg_qf'), quietTo: readTime('tg_qt') } }); }
 // اليوزرات: لكل نوع يوزر واحد وكذا باسورد — البرنامج بيجربهم بالترتيب وبيفتكر اللي اشتغل مع كل جهاز
 const CFAM = [['openwrt', 'OpenWrt (الأكسسات)', 'root'], ['airos', 'Ubiquiti airOS', 'ubnt'], ['ddwrt', 'DD-WRT', 'root'], ['realtek', 'Realtek', 'admin'], ['mikrotik', 'MikroTik (API)', 'admin'], ['any', 'أي نوع', 'root']];
 function credGroups(creds) {

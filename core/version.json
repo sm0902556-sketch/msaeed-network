@@ -1,11 +1,11 @@
 {
- "version": "1.4.0",
- "notes": "زرار الريستارت الذكي: مواعيد تعمل ريستارت لكل الأجهزة",
+ "version": "1.4.1",
+ "notes": "اختيار الوقت بقى ساعة/دقيقة/صباحًا-مساءً (كان بيتلخبط في فايرفوكس)",
  "files": {
   "server.js": "f18ae751355b595c02be0928a4e4ab3fb705285f8f0a1fde5bfd9e2f68a42d13",
-  "package.json": "43c933e54c2a8b3645be361f1b0c39faf5ea50bfb16ba6225bb071673548939d",
-  "public/index.html": "006e4c276e4ed8a2e399ac8859c6bdb28215018cf1f3491616a50c68636c0e20",
-  "public/engine.js": "04562b7decf1f9e03e5111c451f828006e278e5584ca1057696d6a3ee445394f",
+  "package.json": "217e267c8b9a4470fbff663803863a66b0c966d5f6e10a4f13da49504982d574",
+  "public/index.html": "a90d8821f94f2bab6f12a4d2cd8635af2724f3806a03743ffab9c7d2befd2b1e",
+  "public/engine.js": "e8fa1e8c2fe02a3a618fe1761d213e37184175023b35341650de87868c3b0889",
   "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
