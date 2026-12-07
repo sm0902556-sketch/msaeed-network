@@ -686,6 +686,8 @@ const lineMac = l => (String(l).match(/addr:\s*([0-9a-f]{2}(?::[0-9a-f]{2}){5})/
 function dupClusters() {
   const by = {};
   for (const d of Object.values(db.devices)) {
+   // الجهاز الواقع ماكاته قديمة من آخر مرة اتشاف، فمانقارنش غير الأجهزة الشغالة دلوقتي
+   if (!d.online) continue;
    // في أجهزة DSA (lan1..lan4) الكارت eth0 داخلي بس ومش بيطلع على الشبكة، فتكرار ماكه مش مشكلة
    const dsa = (d.ifaces || []).some(f => /^lan\d+$/.test(f.ifname));
    for (const f of d.ifaces || []) {
