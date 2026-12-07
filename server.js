@@ -708,6 +708,8 @@ function dupCheck() {
   db.dupSeen = now;
 }
 // ماك جديد للجهاز (نوع "متظبط يدوي" اللي مستحيل يتكرر مع ماك مصنع) على كل الكروت + ريستارت
+// ريستارت في الخلفية بطريقة مضمونة (مايتقتلش لما جلسة الـ SSH تقفل)
+const REBOOT_BG = `(command -v setsid >/dev/null 2>&1 && setsid sh -c 'sleep 3; reboot' || nohup sh -c 'sleep 3; reboot') </dev/null >/dev/null 2>&1 &`;
 async function newMac(id) {
   const d = db.devices[id]; if (!d) throw new Error('الجهاز مش موجود');
   if (d.os !== 'OpenWrt') throw new Error('الزرار ده لأجهزة OpenWrt بس');
@@ -721,10 +723,17 @@ async function newMac(id) {
     if (++tries > 50) throw new Error('مش قادر أعمل ماك جديد');
   } while ([...Array(16).keys()].some(k => known.has(`${base}:${hx(lb + k)}`)));
   const mac = k => `${base}:${hx(lb + k)}`;
-  const cmd = `for d in br-lan eth0 $(ls /sys/class/net | grep -E '^lan[0-9]+$') wan; do [ -e /sys/class/net/$d ] || continue; s=$(uci show network | sed -n "s/^network\\.\\([^.]*\\)\\.name='$d'$/\\1/p" | head -1); [ -n "$s" ] || { s=$(uci add network device); uci set network.$s.name=$d; }; if [ $d = wan ]; then uci set network.$s.macaddr=${mac(1)}; else uci set network.$s.macaddr=${mac(0)}; fi; done; a=2; b=3; for w in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\\.\\([^.]*\\)=wifi-iface$/\\1/p"); do if [ "$(uci -q get wireless.$w.device)" = radio0 ]; then k=$a; a=$((a+2)); else k=$b; b=$((b+2)); fi; uci set wireless.$w.macaddr=${base}:$(printf %02x $((${lb}+k))); done; uci commit network && uci commit wireless && echo MAC_OK; (sleep 3; reboot) >/dev/null 2>&1 &`;
+  const cmd = `for d in br-lan eth0 $(ls /sys/class/net | grep -E '^lan[0-9]+$') wan; do [ -e /sys/class/net/$d ] || continue; s=$(uci show network | sed -n "s/^network\\.\\([^.]*\\)\\.name='$d'$/\\1/p" | head -1); [ -n "$s" ] || { s=$(uci add network device); uci set network.$s.name=$d; }; if [ $d = wan ]; then uci set network.$s.macaddr=${mac(1)}; else uci set network.$s.macaddr=${mac(0)}; fi; done; a=2; b=3; for w in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\\.\\([^.]*\\)=wifi-iface$/\\1/p"); do if [ "$(uci -q get wireless.$w.device)" = radio0 ]; then k=$a; a=$((a+2)); else k=$b; b=$((b+2)); fi; uci set wireless.$w.macaddr=${base}:$(printf %02x $((${lb}+k))); done; uci commit network && uci commit wireless && echo MAC_OK; ${REBOOT_BG}`;
   const out = await execOn(id, cmd, 20000);
   if (!out.includes('MAC_OK')) throw new Error(out.trim() || 'فشل');
   d.macFixedAt = Date.now(); d.newMac = mac(0);
+  // بعد دقيقة ونص نتأكد إن الأكسس عمل ريستارت فعلاً، ولو لأ نبعتله ريستارت تاني
+  setTimeout(async () => {
+    try {
+      const up = Number(String(await execOn(id, 'cut -d. -f1 /proc/uptime', 15000)).trim());
+      if (up > 120) { await execOn(id, REBOOT_BG + ' echo ok', 15000); addAlert('info', d, 'dupmac', `ريستارت تاني لـ ${label(d)}`, 'الأكسس ماعملش ريستارت بعد تغيير الماك، فاتبعتله الأمر تاني'); }
+    } catch {}
+  }, 90000);
   addAlert('info', d, 'dupmac', `ماك جديد لـ ${label(d)}`, `${d.ip} — الماك الجديد ${mac(0)}\nالجهاز بيعمل ريستارت. لو فيه ربط بالماك أو IP Binding على الماك القديم حدّثه`);
   saveDb();
   return { ok: true, mac: mac(0) };
@@ -825,7 +834,7 @@ async function dhcpCheck(force) {
 /* ======================= ريستارت ذكي + ليلي ======================= */
 function depth(d) { return ancestors(d).length; }
 async function restartDevice(id, mode) {
-  const cmd = mode === 'reboot' ? '(sleep 2; reboot) >/dev/null 2>&1 & echo ok' : 'wifi reload 2>/dev/null || wifi; echo ok';
+  const cmd = mode === 'reboot' ? REBOOT_BG + ' echo ok' : 'wifi reload 2>/dev/null || wifi; echo ok';
   return execOn(id, cmd, 15000);
 }
 let lastNightly = '';
