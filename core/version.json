@@ -1,11 +1,11 @@
 {
- "version": "1.4.1",
- "notes": "اختيار الوقت بقى ساعة/دقيقة/صباحًا-مساءً (كان بيتلخبط في فايرفوكس)",
+ "version": "1.5.0",
+ "notes": "ريستارت: أمر للكل مرة واحدة — كلهم ياخدوا الأمر وبعد 30 ثانية يعملوا ريستارت مع بعض",
  "files": {
-  "server.js": "f18ae751355b595c02be0928a4e4ab3fb705285f8f0a1fde5bfd9e2f68a42d13",
-  "package.json": "217e267c8b9a4470fbff663803863a66b0c966d5f6e10a4f13da49504982d574",
-  "public/index.html": "a90d8821f94f2bab6f12a4d2cd8635af2724f3806a03743ffab9c7d2befd2b1e",
-  "public/engine.js": "e8fa1e8c2fe02a3a618fe1761d213e37184175023b35341650de87868c3b0889",
+  "server.js": "68ddf292caa05a3e7498e788a5b919f31c34454db63e2f6ce19796ee22f7a25d",
+  "package.json": "845fe0ce0fbcd8ab083ba56aedacb315f65aafe925b590016653a876d064780d",
+  "public/index.html": "e9435204512bbd7036bde8c52c9b7e7e99901493625974fb41325ca32d108ab0",
+  "public/engine.js": "a17ab4970f6f342c0554ec1e391d659262fc48b198337c67e5854b7041cc0825",
   "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }

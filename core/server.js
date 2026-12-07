@@ -77,7 +77,7 @@ const DEFAULT_SETTINGS = {
   telegram: { enabled: false, token: '', chatId: '', notifyDown: true, notifyUp: true, notifyAffected: false, notifyPorts: true, notifyReboot: true, quietFrom: '', quietTo: '' },
   autoBackup: true, keepBackups: 30,
   stuck: { idleSec: 300, autoEveryMin: 0, autoKick: false },
-  smart: { enabled: false, times: ['04:00'], days: [], families: ['openwrt', 'ddwrt', 'airos', 'realtek'], siteId: '', gapSec: 5, minUptimeH: 0, verify: true },
+  smart: { enabled: false, times: ['04:00'], days: [], families: ['openwrt', 'ddwrt', 'airos', 'realtek'], siteId: '', gapSec: 5, minUptimeH: 0, verify: true, mode: 'all', delaySec: 30 },
   apcheck: { lossPct: 10, slowMs: 80, maxLoad: 2, maxMemPct: 85, flaps: 3, oldDays: 20, stuckPerAp: 3 },
 };
 let db;
@@ -735,6 +735,45 @@ function resolveTarget(t = {}) {
 // الأبعد في التسلسل الأول — علشان ريستارت جهاز مايقطعش اللي وراه قبل ما يوصلهم الأمر
 const depth = d => ancestors(d).length;
 const jobs = [];
+// «أمر للكل مرة واحدة»: بيبعت للأجهزة كلها مع بعض أمر ريستارت متأجل، وكل جهاز بيأكد إنه خد الأمر،
+// وبعدها كلهم بيعملوا ريستارت في نفس اللحظة — فترتيب السلسلة مش مهم
+async function runBroadcast({ ids, delaySec = 30, by = 'manual', name = 'ريستارت للكل مرة واحدة' }) {
+  const list = ids.map(id => db.devices[id]).filter(d => d && ACTIONS.reboot.families.includes(d.family));
+  const at = Date.now() + Math.max(10, delaySec) * 1000;
+  const job = { id: uid(), action: 'reboot', name, total: list.length, done: 0, ok: 0, fail: 0, results: [], startedAt: Date.now(), endedAt: 0, by, running: true, rebootAt: at };
+  jobs.unshift(job); if (jobs.length > 40) jobs.length = 40;
+  (async () => {
+    await pool(list, 32, async d => {
+      const r = { id: d.id, name: label(d), ip: d.ip };
+      const left = Math.max(2, Math.round((at - Date.now()) / 1000));
+      try {
+        if (d.family === 'mikrotik') {
+          const c = credList('mikrotik', d)[0]; if (!c) throw new Error('مفيش يوزر مايكروتك');
+          await ros(d.ip, d.apiPort || 8728, c.user, c.pass, [['/system/identity/print']], 6); // نتأكد إن الدخول شغال
+          setTimeout(() => ros(d.ip, d.apiPort || 8728, c.user, c.pass, [['/system/reboot']], 6).catch(() => {}), Math.max(0, at - Date.now()));
+          r.out = `خد الأمر — ريستارت بعد ${left} ثانية`;
+        } else {
+          const cmd = d.family === 'realtek'
+            ? `(sleep ${left}; reboot) </dev/null >/dev/null 2>&1 & echo SCHED_OK`
+            : `(command -v setsid >/dev/null 2>&1 && setsid sh -c 'sleep ${left}; reboot' || nohup sh -c 'sleep ${left}; reboot') </dev/null >/dev/null 2>&1 & echo SCHED_OK`;
+          const out = await shellOn(d, cmd, 15000);
+          if (!out.includes('SCHED_OK')) throw new Error('مأكدش إنه خد الأمر');
+          r.out = `خد الأمر — ريستارت بعد ${left} ثانية`;
+        }
+        r.ok = true; job.ok++;
+      } catch (e) { r.ok = false; r.out = e.message; job.fail++; }
+      job.done++; job.results.push(r);
+    });
+    job.sentAt = Date.now();
+    await new Promise(res => setTimeout(res, Math.max(0, at - Date.now()) + 2000));
+    job.running = false; job.endedAt = Date.now();
+    db.jobs.unshift({ ...job, results: job.results.slice(0, 300) }); if (db.jobs.length > 60) db.jobs.length = 60;
+    addInbox(job.fail ? 'warn' : 'info', null, `${name}: ${job.ok} من ${job.total} خدوا الأمر`, job.results.filter(r => !r.ok).map(r => `${r.name} (${r.ip}): ${r.out}`).join('\n'));
+    saveDb();
+  })();
+  return job;
+}
+
 async function runJob({ action, target, cmd, gapSec = 3, by = 'system', name }) {
   const list = resolveTarget(target).filter(d => ACTIONS[action]?.families.includes(d.family)).sort((a, b) => depth(b) - depth(a));
   const job = { id: uid(), action, name: name || ACTIONS[action]?.name, total: list.length, done: 0, ok: 0, fail: 0, results: [], startedAt: Date.now(), endedAt: 0, by, running: true };
@@ -775,7 +814,9 @@ async function runSmart(by = 'schedule') {
     return true;
   }).map(d => d.id);
   if (!ids.length) { addInbox('warn', null, 'الريستارت الذكي: مفيش أجهزة تتعمل', skipped.length ? `اتخطى ${skipped.length} جهاز` : ''); return null; }
-  const job = await runJob({ action: 'reboot', target: { type: 'ids', value: ids }, gapSec: S.gapSec, by, name: 'الريستارت الذكي' });
+  const job = S.mode === 'all'
+    ? await runBroadcast({ ids, delaySec: S.delaySec || 30, by, name: 'الريستارت الذكي (للكل مرة واحدة)' })
+    : await runJob({ action: 'reboot', target: { type: 'ids', value: ids }, gapSec: S.gapSec, by, name: 'الريستارت الذكي (بالسلسلة)' });
   smartLast = { at: Date.now(), jobId: job.id, total: ids.length, skipped, verify: null };
   db.meta.smartLast = smartLast;
   if (S.verify) {
@@ -1230,7 +1271,9 @@ app.post('/api/ops/run', auth('operator'), async (req, res) => {
   if (action === 'command' && req.user.role !== 'admin') return res.json({ ok: false, error: 'أوامر SSH للأدمن بس' });
   const n = resolveTarget(target).filter(d => ACTIONS[action].families.includes(d.family)).length;
   if (!n) return res.json({ ok: false, error: 'مفيش أجهزة مناسبة للأمر ده في الاختيار' });
-  const job = await runJob({ action, target, cmd, gapSec: Number(gapSec ?? 3), by: req.user.username });
+  const job = action === 'reboot' && req.body.broadcast
+    ? await runBroadcast({ ids: resolveTarget(target).map(d => d.id), delaySec: Number(req.body.delaySec) || 30, by: req.user.username })
+    : await runJob({ action, target, cmd, gapSec: Number(gapSec ?? 3), by: req.user.username });
   res.json({ ok: true, job: { id: job.id, total: job.total } });
 });
 app.get('/api/stuck', auth(), (req, res) => res.json({ ok: true, run: stuckRun, data: db.stuck || null, settings: db.settings.stuck }));
@@ -1256,7 +1299,8 @@ app.post('/api/smart', auth('admin'), (req, res) => {
   if (b.days) S.days = b.days.map(Number).filter(n => n >= 0 && n <= 6);
   if (b.families) S.families = b.families.filter(f => ACTIONS.reboot.families.includes(f));
   for (const k of ['enabled', 'verify']) if (b[k] != null) S[k] = !!b[k];
-  for (const k of ['gapSec', 'minUptimeH']) if (b[k] != null) S[k] = Math.max(0, Number(b[k]) || 0);
+  for (const k of ['gapSec', 'minUptimeH', 'delaySec']) if (b[k] != null) S[k] = Math.max(0, Number(b[k]) || 0);
+  if (b.mode) S.mode = b.mode === 'chain' ? 'chain' : 'all'; S.delaySec = Math.max(10, S.delaySec || 30);
   if (b.siteId != null) S.siteId = b.siteId;
   saveDb(); res.json({ ok: true });
 });
