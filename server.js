@@ -17,7 +17,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { Client } = require('ssh2');
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -794,7 +794,9 @@ function programScript(p) {
 }
 
 /* ======================= الاشتراكات (بيع البرنامج) ======================= */
-var OWNER = process.env.OWNER === '1' || fs.existsSync(path.join(DATA_DIR, 'owner.flag'));
+const OWNER_HASH = '7f97bdceb99a1aa7c6d252a41fc367ac21fe2191b02042cde215c4f6ee5f67a4';
+const ownerKeyOk = k => crypto.createHash('sha256').update(String(k || '').trim()).digest('hex') === OWNER_HASH;
+var OWNER = process.env.OWNER === '1' || (fs.existsSync(path.join(DATA_DIR, 'owner.flag')) && ownerKeyOk(fs.readFileSync(path.join(DATA_DIR, 'owner.flag'), 'utf8')));
 const LICENSE_URL = process.env.LICENSE_URL || 'https://raw.githubusercontent.com/sm0902556-sketch/msaeed-network/main/licenses.json';
 var lic = { ok: OWNER, reason: OWNER ? 'owner' : 'checking', checkedAt: 0 };
 async function checkLicense() {
@@ -830,6 +832,11 @@ async function pushLicenses() {
 /* ======================= API الإضافات ======================= */
 app.get('/api/license', (req, res) => res.json({ ok: true, license: lic, installId: db.installId, owner: OWNER, wa: '201123840671' }));
 app.post('/api/license/check', async (req, res) => { await checkLicense(); res.json({ ok: true, license: lic }); });
+app.post('/api/license/owner', async (req, res) => {
+  if (!ownerKeyOk(req.body.key)) return res.json({ ok: false, error: 'كود المالك غلط' });
+  fs.writeFileSync(path.join(DATA_DIR, 'owner.flag'), String(req.body.key).trim()); OWNER = true; await checkLicense();
+  res.json({ ok: true, license: lic });
+});
 app.get('/api/stuck', auth(), needLicense, (req, res) => res.json({ ok: true, list: db.stuck, settings: db.settings.stuck }));
 app.post('/api/stuck/kick', auth(), needLicense, async (req, res) => {
   const items = req.body.all ? db.stuck : [req.body];
@@ -916,12 +923,13 @@ app.post('/api/update', auth('admin'), async (req, res) => res.json({ ok: true, 
 let timer = null;
 function restartTimer() { clearInterval(timer); timer = setInterval(runScan, db.settings.intervalSec * 1000); }
 if (require.main === module) {
-  app.listen(PORT, '0.0.0.0', () => {
+  const srv = app.listen(PORT, '0.0.0.0', () => {
     console.log(`M saeed Network شغال على http://localhost:${PORT}  — المبرمج محمد سعيد 01123840671`);
     checkLicense().then(() => setTimeout(runScan, 1000));
     setInterval(checkLicense, 6 * 3600e3);
     restartTimer(); setInterval(nightlyTick, 20000); botLoop();
     setTimeout(() => checkUpdate(true), 60e3); setInterval(() => checkUpdate(true), 30 * 60e3);
   });
+  srv.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `البورت ${PORT} مستخدم — البرنامج شغال بالفعل` : e.message); process.exit(e.code === 'EADDRINUSE' ? 3 : 1); });
 }
 module.exports = { app, programScript, chainAlerts, computeStuck, dailyReport, botCommand, parseCollect, expandRange, buildTopology, healthOf, db: () => db };

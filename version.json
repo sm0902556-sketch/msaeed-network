@@ -1,10 +1,10 @@
 {
- "version": "1.0.0",
- "notes": "النسخة الأولى",
+ "version": "1.1.0",
+ "notes": "ملف تسطيب للويندوز + كود المالك",
  "files": {
-  "server.js": "d2ab67352e64d7588277d5dff8bf351517db237b24ca4e0f08e2cdb2bb3419de",
-  "package.json": "17693858029bffcd82ca2a95575b2cb5aef977a6a488514355042213c5f7dace",
-  "public/index.html": "22407512bbc28d7f9605db951a0753dc6f529dd3f473cb8ab7fa4e688573fbe3",
+  "server.js": "35603936685b4d2293c6168fe0224e39509394609fd0b8d6d441f7eea09bcc3a",
+  "package.json": "4a3939ba62578b9b7c23e4ba166bd739605aae3fea89228bca5be9ee391b5f19",
+  "public/index.html": "d090dffc806a6445813fa3617284bff51c990e61348e0e08b29f26f1d874eadb",
   "public/manifest.json": "fe6d65d4d312dbc5746fbe81ca0feda04fef07f305147041ced1cee2c658c568",
   "public/icon.svg": "b81a574ab35a2ee970a12b73468c440f1edea1cb6b4d1469dc8e2b723d805195"
  }

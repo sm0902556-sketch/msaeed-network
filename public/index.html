@@ -308,8 +308,11 @@ function showLock(id){
     <a class="btn p" target="_blank" href="https://wa.me/201123840671?text=${encodeURIComponent('عايز أفعّل M saeed Network — كود الجهاز: '+(id||''))}">تفعيل عن طريق واتساب</a>
     <button class="btn" onclick="recheck()">اتفعّلت؟ اضغط هنا</button>
    </div>
+   <details style="margin-top:16px"><summary class="muted" style="cursor:pointer">أنا المالك</summary>
+    <div class="row" style="margin-top:8px"><input class="in ltr" id="ownKey" placeholder="كود المالك"><button class="btn p" onclick="ownerKey()">دخول</button></div></details>
    <div class="credit">المبرمج محمد سعيد — 01123840671</div></div>`;
 }
+async function ownerKey(){ const r = await fetch('/api/license/owner',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:$('#ownKey').value})}).then(r=>r.json()); if(r.ok){ location.reload(); } else toast(r.error); }
 async function recheck(){ const r = await fetch('/api/license/check',{method:'POST'}).then(r=>r.json()); LIC=r.license; if(LIC.ok){ $('#lockView').classList.add('hidden'); boot(); } else toast('لسه مش متفعّل'); }
 function startApp(){
   $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden');

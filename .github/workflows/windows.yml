@@ -1,0 +1,38 @@
+name: Build Windows Setup
+on:
+  push:
+    paths: ['server.js', 'package.json', 'public/**', 'windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Stage files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory stage, stage\runtime | Out-Null
+          Copy-Item server.js, package.json, package-lock.json stage\
+          Copy-Item public stage\public -Recurse
+          Push-Location stage; npm ci --omit=dev --no-audit --no-fund; Pop-Location
+          Copy-Item (Get-Command node).Source stage\runtime\msaeed-network.exe
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          "VER=$v" | Out-File -Append $env:GITHUB_ENV
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyVer=$env:VER" windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: MSaeed-Network-Setup, path: dist/*.exe }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VER }}
+          name: M saeed Network ${{ env.VER }} (Windows)
+          files: dist/*.exe
+          make_latest: false
