@@ -644,7 +644,7 @@ function stopDiscovery() { disc.stop = true; }
 async function runDiscovery(ranges, opts = {}) {
   if (disc.running) return;
   let ips = [...new Set(ranges.flatMap(expandRange))];
-  if (opts.skipGw) ips = ips.filter(ip => !ip.endsWith('.1'));
+  // لو «تخطّى .1» شغّال، نفحص الـ .1 برضه بس ناخد منه المايكروتك بس (البوابة) ونرمي الباقي
   disc = { running: true, done: 0, total: ips.length, found: [], startedAt: Date.now(), endedAt: 0, error: null, stop: false, ranges };
   const known = new Set(Object.values(db.devices).map(d => d.ip));
   try {
@@ -652,7 +652,7 @@ async function runDiscovery(ranges, opts = {}) {
       if (disc.stop) return;
       try {
         const f = await fingerprint(ip, opts.timeout || 900);
-        if (f) { f.known = known.has(ip); f.family = f.family || (f.ports.includes(22) ? null : 'generic'); disc.found.push(f); }
+        if (f) { f.known = known.has(ip); f.family = f.family || (f.ports.includes(22) ? null : 'generic'); if (opts.skipGw && ip.endsWith('.1') && f.family !== 'mikrotik') return; disc.found.push(f); }
       } catch {}
       disc.done++;
     });
@@ -664,6 +664,18 @@ async function runDiscovery(ranges, opts = {}) {
       else { f.authFail = det.authFail; f.error = det.error; if (!f.family) f.family = 'generic'; }
     });
     for (const f of disc.found) if (!f.family) f.family = 'generic';
+    // ضيف المايكروتك اللي اتلقى أوتوماتيك (من غير تكرار نفس الراوتر على أكتر من IP)
+    if (!disc.stop && opts.autoMik !== false) {
+      const seen = new Set(Object.values(db.devices).filter(d => d.family === 'mikrotik').map(d => (d.hostname || '').toLowerCase()).filter(Boolean));
+      for (const f of disc.found.filter(x => x.family === 'mikrotik' && !x.known)) {
+        const h = (f.hostname || '').toLowerCase();
+        if (h && seen.has(h)) { f.known = true; continue; } // نفس الراوتر على IP تاني
+        if (h) seen.add(h);
+        const added = addDevices([{ ip: f.ip, family: 'mikrotik', hostname: f.hostname, model: f.model, firmware: f.firmware, mac: f.mac, credIdx: f.credIdx }], { role: 'router' });
+        for (const d of added) { d.monitorTraffic = true; d.discoveredAt = Date.now(); f.known = true; f.autoAdded = true; }
+      }
+      saveDb();
+    }
   } catch (e) { disc.error = e.message; }
   disc.found.sort((a, b) => ipToInt(a.ip) - ipToInt(b.ip));
   disc.running = false; disc.endedAt = Date.now();
@@ -1380,7 +1392,7 @@ app.post('/api/discover', auth('operator'), (req, res) => {
   const ranges = (req.body.ranges || db.settings.ranges).map(String).filter(r => expandRange(r).length);
   if (!ranges.length) return res.json({ ok: false, error: 'اكتب رينج صحيح' });
   const n = ranges.reduce((a, r) => a + expandRange(r).length, 0); if (n > 20000) return res.json({ ok: false, error: 'الرينجات كبيرة أوي (أكتر من 20 ألف IP)' });
-  runDiscovery(ranges, { deep: req.body.deep !== false, skipGw: req.body.skipGw !== false }); res.json({ ok: true, total: n });
+  runDiscovery(ranges, { deep: req.body.deep !== false, skipGw: req.body.skipGw !== false, autoMik: req.body.autoMik !== false }); res.json({ ok: true, total: n });
 });
 app.post('/api/discover/stop', auth('operator'), (req, res) => { stopDiscovery(); res.json({ ok: true }); });
 app.get('/api/discover', auth(), (req, res) => res.json({ ok: true, running: disc.running, done: disc.done, total: disc.total, found: disc.running || disc.found.length ? disc.found : (db.discovery?.found || []), at: db.discovery?.at || null, error: disc.error }));
