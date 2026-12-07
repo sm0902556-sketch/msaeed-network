@@ -17,7 +17,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { Client } = require('ssh2');
 
-const VERSION = '1.3.2';
+const VERSION = '1.3.3';
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -175,7 +175,7 @@ if [ -f /etc/openwrt_release ]; then echo "OS=openwrt";
  echo "##MEM"; grep -E 'MemTotal|MemAvailable' /proc/meminfo
  echo "##MACS"; for n in /sys/class/net/*; do echo "$(basename $n) $(cat $n/address 2>/dev/null)"; done
  echo "##LOOP"; dmesg 2>/dev/null | grep -iE "own address as source|loop detected|loop on port|storm|blocking state" | tail -25
- echo "##UPL"; gw=$(ip route 2>/dev/null | awk '/default/{print $3; exit}'); [ -z "$gw" ] && gw=$(uci -q get network.lan.gateway); mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); [ -z "$mac" ] && [ -n "$gw" ] && ping -c1 -W1 $gw >/dev/null 2>&1 && mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); [ -n "$mac" ] && bridge fdb show 2>/dev/null | grep -i "$mac" | grep -v self | awk '{print $3; exit}'
+ echo "##UPL"; gw=$(ip route 2>/dev/null | awk '/default/{print $3; exit}'); [ -z "$gw" ] && gw=$(uci -q get network.lan.gateway); [ -z "$gw" ] && gw=$(ip -4 addr show br-lan 2>/dev/null | awk '/inet /{split($2,a,"/"); split(a[1],b,"."); print b[1]"."b[2]"."b[3]".1"; exit}'); mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); if [ -z "$mac" ] && [ -n "$gw" ]; then ping -c1 -W1 $gw >/dev/null 2>&1; mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); fi; up=""; how=""; [ -n "$mac" ] && up=$(bridge fdb show br br-lan 2>/dev/null | grep -i "$mac" | grep -v self | awk '{print $3; exit}') && [ -n "$up" ] && how=gw; if [ -z "$up" ]; then up=$(bridge fdb show br br-lan 2>/dev/null | grep -v -e self -e permanent | awk '{print $3}' | sort | uniq -c | sort -rn | awk '{print $2; exit}'); how=fdb; fi; echo "$up $how"
  echo "##WIFI"; for i in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do echo "@@IF $i"; iwinfo $i info 2>/dev/null; echo "@@ST"; iw dev $i station dump 2>/dev/null | grep -E '^Station|signal:|connected time|tx bitrate|rx bitrate|inactive time'; done
  echo "##END"
 elif command -v mca-status >/dev/null 2>&1; then echo "OS=airos";
@@ -229,7 +229,8 @@ function parseOpenWrt(s) {
   d.mem = parseMem(s.MEM);
   d.ifaces = parseMacs(s.MACS);
   d.loopLines = (s.LOOP || []).map(l => l.trim()).filter(Boolean);
-  d.uplink = ((s.UPL || [])[0] || '').trim() || null;
+  const upl = ((s.UPL || [])[0] || '').trim().split(/\s+/);
+  d.uplink = upl[0] || null; d.uplinkHow = upl[1] || null;
   d.radios = []; let r = null, inSt = false, sta = null;
   for (const l of s.WIFI || []) {
     let m;
@@ -714,7 +715,7 @@ function loopSource(list) {
   return `غالباً اللوب على المايكروتك أو سويتش رينج ${nets.join('، ')} — أو كابل راجع بين أكسسين في الرينج ده`;
 }
 // معرفة بورت الأبلينك (اللي جاي منه النت) علشان ماتقفلهوش بالغلط
-const UPLINK_CMD = `gw=$(ip route 2>/dev/null | awk '/default/{print $3; exit}'); [ -z "$gw" ] && gw=$(uci -q get network.lan.gateway); [ -n "$gw" ] && ping -c1 -W1 $gw >/dev/null 2>&1; mac=$(ip neigh show $gw 2>/dev/null | awk '{print $5; exit}'); echo "GW=$gw"; echo "GWMAC=$mac"; [ -n "$mac" ] && bridge fdb show 2>/dev/null | grep -i "$mac" | grep -v self | awk '{print "UPLINK="$3; exit}'; for p in /sys/class/net/*; do n=$(basename $p); [ -e $p/brport ] && echo "PORT=$n $(cat $p/operstate)"; done`;
+const UPLINK_CMD = `gw=$(ip route 2>/dev/null | awk '/default/{print $3; exit}'); [ -z "$gw" ] && gw=$(uci -q get network.lan.gateway); [ -z "$gw" ] && gw=$(ip -4 addr show br-lan 2>/dev/null | awk '/inet /{split($2,a,"/"); split(a[1],b,"."); print b[1]"."b[2]"."b[3]".1"; exit}'); mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); if [ -z "$mac" ] && [ -n "$gw" ]; then ping -c1 -W1 $gw >/dev/null 2>&1; mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); fi; up=""; how=""; [ -n "$mac" ] && up=$(bridge fdb show br br-lan 2>/dev/null | grep -i "$mac" | grep -v self | awk '{print $3; exit}') && [ -n "$up" ] && how=gw; if [ -z "$up" ]; then up=$(bridge fdb show br br-lan 2>/dev/null | grep -v -e self -e permanent | awk '{print $3}' | sort | uniq -c | sort -rn | awk '{print $2; exit}'); how=fdb; fi; echo "GW=$gw"; echo "GWMAC=$mac"; echo "UPLINK=$up"; echo "HOW=$how"; for p in /sys/class/net/*; do n=$(basename $p); [ -e $p/brport ] && echo "PORT=$n $(cat $p/operstate)"; done`;
 async function loopFix(id, action, port) {
   const d = db.devices[id]; if (!d) throw new Error('الجهاز مش موجود');
   if (port && !/^[\w.@-]+$/.test(port)) throw new Error('اسم بورت غلط');
@@ -723,7 +724,7 @@ async function loopFix(id, action, port) {
     const uplink = (out.match(/UPLINK=(\S+)/) || [])[1] || null;
     const ports = [...out.matchAll(/PORT=(\S+) (\S+)/g)].map(m => ({ name: m[1], state: m[2], uplink: m[1] === uplink }));
     const log = (out.split('##LOG')[1] || '').trim().split('\n').filter(Boolean);
-    return { uplink, gw: (out.match(/GW=(\S*)/) || [])[1], ports, log, suspects: loopPorts(log.filter(isLoopLine)) };
+    return { uplink, how: (out.match(/HOW=(\S*)/) || [])[1] || null, gw: (out.match(/GW=(\S*)/) || [])[1], ports, log, suspects: loopPorts(log.filter(isLoopLine)) };
   }
   if (action === 'port-down' || action === 'port-up') {
     if (!port) throw new Error('اختار البورت');
