@@ -635,6 +635,8 @@ R.protect = async () => {
     <label class="sw"><input type="checkbox" id="pLoop" ${P.loopEnabled?'checked':''} onchange="api('settings',{protect:{loopEnabled:this.checked}})"><i></i>تشغيل كشف اللوب</label>
     ${r.upstream?upCard(r.upstream):''}
     ${(r.loops||[]).length? r.loops.map(l=>loopCard(l)).join('') : (r.upstream?'':'<div class="empty"><div class="big">✅</div>مفيش لوب ظاهر</div>')}</div>
+   <div class="card"><h3>🧬 الماكات المكررة</h3><div class="muted" style="margin-bottom:10px">لو فلاشة جهاز اتنسخت على جهاز تاني (باك أب Breed كامل مثلاً) الاتنين بيطلعوا بنفس الماك، والكيرنل بيكتب «own address as source» كأنه لوب وهو مش لوب. البرنامج بيقارن ماكات كل الأجهزة ويطلّعلك المكرر. سيب جهاز واحد على ماكه، واضغط «ظبّط الماك» جنب كل جهاز تاني لوحده: بياخد ماك جديد مستحيل يتكرر على كل الكروت (اللان والوان والوايرلس) ويعمل ريستارت. وبعدها «افتح الأكسس» علشان تراجع الماكات في Network ← Interfaces ← Devices.</div>
+    ${(r.dups||[]).length? r.dups.map(dupCard).join('') : '<div class="empty"><div class="big">✅</div>مفيش ماكات مكررة</div>'}</div>
    <div class="card"><h3>🛡️ DHCP الغريب <span class="sp"></span><button class="btn sm" onclick="dhcpNow(this)">افحص دلوقتي</button></h3>
     <div class="muted" style="margin-bottom:10px">من أكسس واحد في كل رينج، البرنامج بيطلب DHCP ويشوف مين بيرد. لو ردّ سيرفر مش في القائمة المسموحة يبعتلك تنبيه فوراً. اتأكد إن المايكروتك (أو سيرفرك) في القائمة.</div>
     <label class="sw"><input type="checkbox" ${P.dhcpEnabled?'checked':''} onchange="api('settings',{protect:{dhcpEnabled:this.checked}})"><i></i>فحص كل <input class="in" style="width:70px;display:inline-block;padding:3px 6px" value="${P.dhcpEveryMin}" onchange="api('settings',{protect:{dhcpEveryMin:Number(this.value)||10}})"> دقيقة</label>
@@ -662,6 +664,24 @@ function upCard(u){
     <li>ماتقفلش بورت النت ⭐ في الأكسس، لأن ده بيفصله بس ومش بيحل اللوب</li></ul></details></div>`;
 }
 async function clearUp(){ await api('protect/clear-loop',{upstream:true}); R.protect(); }
+function dupCard(c){
+  return `<div class="al warn" style="display:block;margin-bottom:10px">
+   <div class="row" style="align-items:flex-start"><div style="flex:3"><b>🧬 ${c.devices.length} أجهزة عليهم نفس الماك</b><div class="t">ده مش لوب في الكابلات — ماك الأجهزة دي متكرر</div></div>
+</div>
+   <div style="margin-top:8px">${c.devices.map(d=>`<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px">
+     <div class="row" style="justify-content:space-between;gap:6px;flex-wrap:wrap"><b class="click" onclick="openDev('${esc(d.id)}')">${esc(d.name)}</b><span class="ltr muted">${esc(d.ip)}</span></div>
+     ${d.newMac?`<div style="margin:4px 0"><span class="tag ok">✔ ماك جديد <bdi class="ltr">${esc(d.newMac)}</bdi></span></div>`:''}
+     <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${d.os==='OpenWrt'&&d.online?`<button class="btn sm p" onclick="newMacOne('${esc(d.id)}','${esc(d.name)}')">ظبّط الماك</button>`:`<span class="muted">${d.os!=='OpenWrt'?'مش OpenWrt — غيّره يدوي':'مش متصل'}</span>`}<a class="btn sm" target="_blank" rel="noopener" href="http://${esc(d.ip)}/cgi-bin/luci/admin/network/network">افتح الأكسس</a></div></div>`).join('')}</div>
+   <details style="margin-top:6px"><summary class="muted" style="cursor:pointer">الماكات المكررة (${c.macs.length})</summary><pre class="term" style="min-height:0;font-size:11px">${esc(c.macs.map(m=>m.mac+'   '+m.ifaces.join('  |  ')).join('\n'))}</pre></details></div>`;
+}
+const MAC_WARN = 'الجهاز هياخد ماك جديد على كل الكروت ويعمل ريستارت (النت هيقف دقيقة عن اللي وراه).\n\nلو فيه «ربط بالماك» على الجهاز ده (أكسس ومستقبل مربوطين بالماك) أو IP Binding / IP ثابت بالماك في المايكروتك، لازم تحدّثهم بعد كده.';
+async function newMacOne(id, name){
+  if(!await ask(`ماك جديد لـ ${name}؟\n\n${MAC_WARN}`)) return;
+  const r = await api('protect/newmac',{id});
+  toast(r.ok?`تم ✅ الماك الجديد ${r.mac} — استنى دقيقة لحد ما الجهاز يقوم وبعدها اضغط «افتح الأكسس» وراجع الماكات`:('مش هينفع: '+r.error), r.ok?9000:7000);
+  R.protect();
+}
+
 function loopCard(l){
   const I = l.info || {};
   return `<div class="al crit" style="display:block" id="lp-${esc(l.id)}">
@@ -925,7 +945,8 @@ async function mockApi(path, body){
   if(path==='stuck') return {ok:true, list:MOCK.stuck};
   if(path==='stuck/kick'){ MOCK.stuck = body.all?[]:MOCK.stuck.filter(s=>s.mac!==body.mac); return {ok:true, results:[{ok:true}]}; }
   if(path==='protect/loop-fix'){ if(body.action==='inspect') return {ok:true, uplink:'lan1', ports:[{name:'lan1',state:'up',uplink:true},{name:'lan2',state:'up'},{name:'lan3',state:'up'},{name:'lan4',state:'down'}], suspects:['lan3'], log:['[ 812.21] br-lan: received packet on lan3 with own address as source address (addr:aa:bb:cc:00:00:04, vlan:0)','[ 812.90] br-lan: received packet on lan3 with own address as source address (addr:aa:bb:cc:00:00:04, vlan:0)']}; return {ok:true}; }
-  if(path==='protect') return {ok:true, upstream:{where:'غالباً اللوب عند برج الجامع (192.168.90.2) أو في الكابلات اللي خارجة منه', list:[{id:'d7',name:'KT-708H',ip:'192.168.90.9',port:'lan2',at:Date.now()-120e3},{id:'d8',name:'OpenWrt',ip:'192.168.90.71',port:'lan2',at:Date.now()-420e3}]}, loops:[{id:'d3',name:'شارع المدرسة 2',ip:'192.168.15.4',at:Date.now()-600e3,os:'OpenWrt',info:{ports:['lan3'],lines:['[ 812.21] br-lan: received packet on lan3 with own address as source address']}}], dhcp:{'192.168.15':{at:Date.now()-300e3,servers:['192.168.15.1']},'192.168.90':{at:Date.now()-300e3,servers:['192.168.90.1','192.168.90.77']}}};
+  if(path==='protect/newmac') return {ok:true, mac:'8e:5a:c1:07:2b:40'};
+  if(path==='protect') return {ok:true, dups:[{key:'d7|d8', devices:[{id:'d8',name:'Abo-Jaser',ip:'192.168.90.71',os:'OpenWrt',online:true},{id:'d7',name:'KT-708H',ip:'192.168.90.9',os:'OpenWrt',online:true,newMac:'8e:5a:c1:07:2b:40'}], macs:[{mac:'88:3c:1c:39:5f:46',ifaces:['br-lan، eth0، lan1، lan2','br-lan، eth0، lan1، lan2']},{mac:'8a:3c:1c:39:5f:49',ifaces:['phy1-ap0','phy1-ap0']}]}], upstream:{where:'غالباً اللوب عند برج الجامع (192.168.90.2) أو في الكابلات اللي خارجة منه', list:[{id:'d7',name:'KT-708H',ip:'192.168.90.9',port:'lan2',at:Date.now()-120e3},{id:'d8',name:'OpenWrt',ip:'192.168.90.71',port:'lan2',at:Date.now()-420e3}]}, loops:[{id:'d3',name:'شارع المدرسة 2',ip:'192.168.15.4',at:Date.now()-600e3,os:'OpenWrt',info:{ports:['lan3'],lines:['[ 812.21] br-lan: received packet on lan3 with own address as source address']}}], dhcp:{'192.168.15':{at:Date.now()-300e3,servers:['192.168.15.1']},'192.168.90':{at:Date.now()-300e3,servers:['192.168.90.1','192.168.90.77']}}};
   if(path==='report/preview') return {ok:true, text:'📊 تقرير الصبح — شبكة M saeed\nالأجهزة: 13/14 شغال — العملاء دلوقتي: 186\n🔴 واقع دلوقتي: السوق 2\nآخر 24 ساعة: 2 وقعة، 1 ريستارت\n📶 أضعف إشارات ربط:\n• طبق العزبة: -79 dBm\n🧲 عملاء معلّقين دلوقتي: 2\nM saeed Network — المبرمج محمد سعيد'};
   if(path==='program/preview') return {ok:true, script:'# (نسخة العرض) الأوامر بتتولد من السيرفر\nuci set wireless.@wifi-iface[0].ssid=\''+(body.profile.ssid24||'')+'\'\n…\nwifi reload'};
   if(path==='restart' && !body.confirm){ const kids=D.filter(d=>d.parentId===body.id).map(lbl); return {ok:true, needConfirm:true, kids}; }

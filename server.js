@@ -406,6 +406,7 @@ async function runScan() {
     chainAlerts(newlyDown);
     computeStuck();
     loopCheck();
+    try { dupCheck(); } catch (e) { console.log('dupCheck', e.message); }
     for (const d of Object.values(db.devices)) {
       const old = d.health; d.health = healthOf(d);
       if (d.online && d.linkSignal != null && d.linkSignal < S.weakSignal && !(old < 80)) addAlert('warn', d, 'weak', `إشارة ربط ضعيفة: ${label(d)}`, `${d.linkSignal} dBm`);
@@ -677,12 +678,63 @@ function loopPorts(lines) {
   return [...ports];
 }
 const isLoopLine = l => /own address as source|loop detected|loop on port|storm/i.test(l);
+
+/* ---------- الماكات المكررة (فلاشة متنسخة من جهاز لجهاز) ---------- */
+const SKIP_IF = /^(lo|ifb|gre|gretap|ip6|sit|teql|erspan|tun|wg|ppp|veth|docker|dummy|bond|imq)/;
+const lineMac = l => (String(l).match(/addr:\s*([0-9a-f]{2}(?::[0-9a-f]{2}){5})/i) || [])[1]?.toLowerCase() || null;
+// مجموعات الأجهزة اللي بتتشارك ماك واحد أو أكتر
+function dupClusters() {
+  const by = {};
+  for (const d of Object.values(db.devices)) for (const f of d.ifaces || []) {
+    if (!f.mac || SKIP_IF.test(f.ifname) || /^(00:00:00:00:00:00|ff:ff:ff:ff:ff:ff)$/.test(f.mac)) continue;
+    const o = by[f.mac] = by[f.mac] || {}; (o[d.id] = o[d.id] || []).push(f.ifname);
+  }
+  const cl = {};
+  for (const [mac, o] of Object.entries(by)) {
+    const ids = Object.keys(o).sort(); if (ids.length < 2) continue;
+    const k = ids.join('|'); const c = cl[k] = cl[k] || { key: k, macs: [], devices: ids.map(id => { const d = db.devices[id]; return { id, name: label(d), ip: d.ip, os: d.os, online: !!d.online, newMac: d.newMac || null }; }) };
+    c.macs.push({ mac, ifaces: ids.map(id => o[id].join('، ')) });
+  }
+  return Object.values(cl);
+}
+const dupMacSet = () => new Set(dupClusters().flatMap(c => c.macs.map(m => m.mac)));
+function dupCheck() {
+  const C = dupClusters(), seen = db.dupSeen = db.dupSeen || {}, now = {};
+  for (const c of C) {
+    now[c.key] = seen[c.key] || Date.now();
+    if (!seen[c.key]) addAlert('warn', db.devices[c.devices[0].id], 'dupmac', `ماك مكرر على ${c.devices.length} أجهزة 🧬`,
+      `${c.devices.map(d => `• ${d.name} (${d.ip})`).join('\n')}\nالماك: ${c.macs[0].mac}${c.macs.length > 1 ? ` و${c.macs.length - 1} كمان` : ''}\nده مش لوب — الأجهزة دي فلاشتها متنسخة من بعض. سيب جهاز واحد على ماكه واضغط «ظبّط الماك» جنب كل جهاز تاني لوحده في صفحة اللوب والـ DHCP`);
+  }
+  db.dupSeen = now;
+}
+// ماك جديد للجهاز (نوع "متظبط يدوي" اللي مستحيل يتكرر مع ماك مصنع) على كل الكروت + ريستارت
+async function newMac(id) {
+  const d = db.devices[id]; if (!d) throw new Error('الجهاز مش موجود');
+  if (d.os !== 'OpenWrt') throw new Error('الزرار ده لأجهزة OpenWrt بس');
+  if (!d.online) throw new Error('الجهاز مش متصل دلوقتي');
+  const known = new Set(Object.values(db.devices).flatMap(x => (x.ifaces || []).map(f => f.mac)));
+  const hx = n => n.toString(16).padStart(2, '0');
+  let base, lb, tries = 0;
+  do {
+    const r = crypto.randomBytes(5);
+    base = ['8e', hx(r[0]), hx(r[1]), hx(r[2]), hx(r[3])].join(':'); lb = r[4] & 0xe0;
+    if (++tries > 50) throw new Error('مش قادر أعمل ماك جديد');
+  } while ([...Array(16).keys()].some(k => known.has(`${base}:${hx(lb + k)}`)));
+  const mac = k => `${base}:${hx(lb + k)}`;
+  const cmd = `for d in br-lan eth0 $(ls /sys/class/net | grep -E '^lan[0-9]+$') wan; do [ -e /sys/class/net/$d ] || continue; s=$(uci show network | sed -n "s/^network\\.\\([^.]*\\)\\.name='$d'$/\\1/p" | head -1); [ -n "$s" ] || { s=$(uci add network device); uci set network.$s.name=$d; }; if [ $d = wan ]; then uci set network.$s.macaddr=${mac(1)}; else uci set network.$s.macaddr=${mac(0)}; fi; done; a=2; b=3; for w in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\\.\\([^.]*\\)=wifi-iface$/\\1/p"); do if [ "$(uci -q get wireless.$w.device)" = radio0 ]; then k=$a; a=$((a+2)); else k=$b; b=$((b+2)); fi; uci set wireless.$w.macaddr=${base}:$(printf %02x $((${lb}+k))); done; uci commit network && uci commit wireless && echo MAC_OK; (sleep 3; reboot) >/dev/null 2>&1 &`;
+  const out = await execOn(id, cmd, 20000);
+  if (!out.includes('MAC_OK')) throw new Error(out.trim() || 'فشل');
+  d.macFixedAt = Date.now(); d.newMac = mac(0);
+  addAlert('info', d, 'dupmac', `ماك جديد لـ ${label(d)}`, `${d.ip} — الماك الجديد ${mac(0)}\nالجهاز بيعمل ريستارت. لو فيه ربط بالماك أو IP Binding على الماك القديم حدّثه`);
+  saveDb();
+  return { ok: true, mac: mac(0) };
+}
 function loopCheck() {
   if (!db.settings.protect.loopEnabled) return;
-  const upstream = [];
+  const upstream = [], dupSet = dupMacSet();
   for (const d of Object.values(db.devices)) {
     if (!d.online || !Array.isArray(d.loopLines)) continue;
-    const lines = d.loopLines.filter(isLoopLine);
+    const lines = d.loopLines.filter(isLoopLine).filter(l => !dupSet.has(lineMac(l)));
     // الجهاز عمل ريستارت → الكيرنل بدأ من الأول
     if (d.loopTs != null && d.uptime != null && d.uptime < d.loopTs) d.loopTs = 0;
     const fresh = d.loopTs == null ? [] : lines.filter(l => dmesgTs(l) > d.loopTs);
@@ -968,7 +1020,10 @@ app.post('/api/restart', auth(), needLicense, async (req, res) => {
   catch (e) { res.json({ ok: false, error: e.message }); }
 });
 app.get('/api/protect', auth(), needLicense, (req, res) => res.json({ ok: true, dhcp: db.dhcpSeen, loops: Object.values(db.devices).filter(d => d.loopAt).map(d => ({ id: d.id, name: label(d), ip: d.ip, at: d.loopAt, info: d.loopInfo || null, portDown: d.loopPortDown || null, os: d.os, uplink: d.uplink || null })),
-    upstream: (() => { const L = Object.values(db.devices).filter(d => d.loopUp && Date.now() - d.loopUp.at < 6 * 3600e3); return L.length ? { list: L.map(d => ({ id: d.id, name: label(d), ip: d.ip, port: d.loopUp.port, at: d.loopUp.at, lines: d.loopUp.lines })), where: loopSource(L) } : null; })(), settings: db.settings.protect, running: dhcpRunning }));
+    upstream: (() => { const L = Object.values(db.devices).filter(d => d.loopUp && Date.now() - d.loopUp.at < 6 * 3600e3); return L.length ? { list: L.map(d => ({ id: d.id, name: label(d), ip: d.ip, port: d.loopUp.port, at: d.loopUp.at, lines: d.loopUp.lines })), where: loopSource(L) } : null; })(), settings: db.settings.protect, running: dhcpRunning, dups: dupClusters() }));
+app.post('/api/protect/newmac', auth(), needLicense, async (req, res) => {
+  try { res.json(await newMac(req.body.id)); } catch (e) { res.json({ ok: false, error: e.message }); }
+});
 app.post('/api/protect/dhcp-now', auth(), needLicense, async (req, res) => { await dhcpCheck(true); res.json({ ok: true, dhcp: db.dhcpSeen }); });
 app.post('/api/protect/allow', auth('admin'), (req, res) => { const s = String(req.body.server || ''); const A = db.settings.protect.allowedDhcp; if (req.body.remove) db.settings.protect.allowedDhcp = A.filter(x => x !== s); else if (s && !A.includes(s)) A.push(s); saveDb(); res.json({ ok: true }); });
 app.post('/api/protect/loop-fix', auth(), needLicense, async (req, res) => {
@@ -1063,4 +1118,4 @@ if (require.main === module) {
   });
   srv.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `البورت ${PORT} مستخدم — البرنامج شغال بالفعل` : e.message); process.exit(e.code === 'EADDRINUSE' ? 3 : 1); });
 }
-module.exports = { loopSource, loopCheck, loopPorts, app, programScript, chainAlerts, computeStuck, dailyReport, botCommand, parseCollect, expandRange, buildTopology, healthOf, db: () => db };
+module.exports = { dupClusters, newMac, lineMac, loopSource, loopCheck, loopPorts, app, programScript, chainAlerts, computeStuck, dailyReport, botCommand, parseCollect, expandRange, buildTopology, healthOf, db: () => db };
