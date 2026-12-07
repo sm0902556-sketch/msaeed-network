@@ -1,11 +1,11 @@
 {
- "version": "1.7.1",
- "notes": "تصميم أبو جاسر",
+ "version": "1.7.2",
+ "notes": "تصميم المهندس أبو جاسر",
  "files": {
-  "server.js": "b94eeb266ac17f99ecaa2991030c0fa23d83eb4afac5fc8918f98442c9609b59",
-  "package.json": "1db3b2fb9eb2fe11217e670d753e2c2b0f3d2436c49f45528f9544f6f99aa910",
-  "public/index.html": "782f92699ffe4ad135bc0cad6c1ccb0cf2df45fa6d34145a24ac3c79dbfcf4d9",
-  "public/engine.js": "3a3b97fc8da37087e670f2f13378843ae2c522040fbd9c7f75336419461c78a8",
+  "server.js": "5b9c2ba44b69e0e18c6ef69e3e001daa0478f90e138b5f1bfd513b66308bd5b8",
+  "package.json": "e8f27e909e82490911e235c6b6b7f4672a5265c518ddad56feefa8fc8264ebc6",
+  "public/index.html": "c84c920a920c91415e5cb410d5d35bcf32fe968a3111cfd8c9ae9c97829c4f1f",
+  "public/engine.js": "1a4ab4612705fc5cd616fbc65d22f6794acba89277eeb0118e198db5582b7b49",
   "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
