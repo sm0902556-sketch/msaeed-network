@@ -1,0 +1,6 @@
+{
+  "name": "msaeed-core-mobile-engine",
+  "private": true,
+  "description": "بيجمّع server.js في public/engine.js علشان يشتغل جوه تطبيق الموبايل — npm i && node build.js",
+  "devDependencies": { "esbuild": "^0.24.0", "buffer": "^6.0.3", "path-browserify": "^1.0.1", "events": "^3.3.0", "sha.js": "^2.4.11", "browserify-aes": "^1.2.0", "scrypt-js": "^3.0.1", "stream-browserify": "^3.0.0", "string_decoder": "^1.3.0", "util": "^0.12.5" }
+}

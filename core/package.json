@@ -1,0 +1,11 @@
+{
+  "name": "msaeed-core",
+  "version": "1.0.0",
+  "description": "M saeed Core — نظام مراقبة الشبكة وتشغيل الأجهزة — المبرمج محمد سعيد 01123840671",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "author": "M saeed (المبرمج محمد سعيد) 01123840671",
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": { "express": "^5.1.0", "node-routeros": "^1.6.8", "ssh2": "^1.17.0" }
+}

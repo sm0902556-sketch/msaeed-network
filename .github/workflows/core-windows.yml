@@ -1,0 +1,39 @@
+name: M saeed Core - Build Windows Setup
+on:
+  push:
+    paths: ['core/server.js', 'core/package.json', 'core/public/**', 'core/windows/**', '.github/workflows/core-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: core } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Stage files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory stage, stage\runtime | Out-Null
+          Copy-Item server.js, package.json stage\
+          Copy-Item public stage\public -Recurse
+          Push-Location stage; npm install --omit=dev --no-audit --no-fund; Pop-Location
+          Copy-Item (Get-Command node).Source stage\runtime\msaeed-core.exe
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          "VER=$v" | Out-File -Append $env:GITHUB_ENV
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyVer=$env:VER" windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: MSaeed-Core-Setup, path: core/dist/*.exe }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: core-v${{ env.VER }}
+          name: M saeed Core ${{ env.VER }} (Windows)
+          files: core/dist/*.exe
+          make_latest: false
