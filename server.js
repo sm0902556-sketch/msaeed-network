@@ -17,7 +17,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { Client } = require('ssh2');
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -173,7 +173,7 @@ if [ -f /etc/openwrt_release ]; then echo "OS=openwrt";
  echo "##LOAD"; cat /proc/loadavg
  echo "##MEM"; grep -E 'MemTotal|MemAvailable' /proc/meminfo
  echo "##MACS"; for n in /sys/class/net/*; do echo "$(basename $n) $(cat $n/address 2>/dev/null)"; done
- echo "##LOOP"; dmesg 2>/dev/null | grep -ciE "own address as source|loop detected|loopguard|loop_guard"
+ echo "##LOOP"; dmesg 2>/dev/null | grep -iE "own address as source|loop detected|loop on port|storm|blocking state" | tail -25
  echo "##WIFI"; for i in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do echo "@@IF $i"; iwinfo $i info 2>/dev/null; echo "@@ST"; iw dev $i station dump 2>/dev/null | grep -E '^Station|signal:|connected time|tx bitrate|rx bitrate|inactive time'; done
  echo "##END"
 elif command -v mca-status >/dev/null 2>&1; then echo "OS=airos";
@@ -226,7 +226,7 @@ function parseOpenWrt(s) {
   d.load = Number((s.LOAD || ['0'])[0].split(' ')[0]);
   d.mem = parseMem(s.MEM);
   d.ifaces = parseMacs(s.MACS);
-  d.loopCount = Number((s.LOOP || ['0'])[0]) || 0;
+  d.loopLines = (s.LOOP || []).map(l => l.trim()).filter(Boolean);
   d.radios = []; let r = null, inSt = false, sta = null;
   for (const l of s.WIFI || []) {
     let m;
@@ -653,16 +653,67 @@ function kickClient(apId, ifname, mac) {
 }
 
 /* ======================= حماية: لوب و DHCP غريب ======================= */
+const dmesgTs = l => { const m = String(l).match(/^\[\s*([\d.]+)\]/); return m ? Number(m[1]) : 0; };
+// بيطلع البورت اللي عليه اللوب من سطر الكيرنل
+function loopPorts(lines) {
+  const ports = new Set();
+  for (const l of lines) {
+    let m;
+    if ((m = l.match(/received packet on (\S+) with own address/i))) ports.add(m[1]);
+    else if ((m = l.match(/loop (?:detected )?on (?:port )?(\S+)/i))) ports.add(m[1].replace(/[,:]$/, ''));
+  }
+  return [...ports];
+}
+const isLoopLine = l => /own address as source|loop detected|loop on port|storm/i.test(l);
 function loopCheck() {
   if (!db.settings.protect.loopEnabled) return;
   for (const d of Object.values(db.devices)) {
-    if (!d.online || d.loopCount == null) continue;
-    if (d.prevLoop != null && d.loopCount > d.prevLoop) {
+    if (!d.online || !Array.isArray(d.loopLines)) continue;
+    const lines = d.loopLines.filter(isLoopLine);
+    // الجهاز عمل ريستارت → الكيرنل بدأ من الأول
+    if (d.loopTs != null && d.uptime != null && d.uptime < d.loopTs) d.loopTs = 0;
+    const fresh = d.loopTs == null ? [] : lines.filter(l => dmesgTs(l) > d.loopTs);
+    if (lines.length) d.loopTs = Math.max(d.loopTs || 0, ...lines.map(dmesgTs)); else if (d.loopTs == null) d.loopTs = 0;
+    if (fresh.length) {
+      const ports = loopPorts(fresh);
       d.loopAt = Date.now();
-      addAlert('crit', d, 'loop', `لوب على ${label(d)} 🔁`, `${d.ip} — ظهر ${d.loopCount - d.prevLoop} رسالة لوب جديدة في سجل الجهاز`);
+      d.loopInfo = { at: Date.now(), lines: fresh.slice(-12), ports, count: fresh.length };
+      addAlert('crit', d, 'loop', `لوب على ${label(d)} 🔁`, `${d.ip}${ports.length ? ` — على بورت ${ports.join('، ')}` : ''}\n${fresh.length} رسالة لوب جديدة في سجل الجهاز`);
     }
-    d.prevLoop = d.loopCount;
   }
+}
+// معرفة بورت الأبلينك (اللي جاي منه النت) علشان ماتقفلهوش بالغلط
+const UPLINK_CMD = `gw=$(ip route 2>/dev/null | awk '/default/{print $3; exit}'); [ -z "$gw" ] && gw=$(uci -q get network.lan.gateway); [ -n "$gw" ] && ping -c1 -W1 $gw >/dev/null 2>&1; mac=$(ip neigh show $gw 2>/dev/null | awk '{print $5; exit}'); echo "GW=$gw"; echo "GWMAC=$mac"; [ -n "$mac" ] && bridge fdb show 2>/dev/null | grep -i "$mac" | grep -v self | awk '{print "UPLINK="$3; exit}'; for p in /sys/class/net/*; do n=$(basename $p); [ -e $p/brport ] && echo "PORT=$n $(cat $p/operstate)"; done`;
+async function loopFix(id, action, port) {
+  const d = db.devices[id]; if (!d) throw new Error('الجهاز مش موجود');
+  if (port && !/^[\w.@-]+$/.test(port)) throw new Error('اسم بورت غلط');
+  if (action === 'inspect') {
+    const out = await execOn(id, UPLINK_CMD + `; echo "##LOG"; dmesg | grep -iE "own address as source|loop|storm|blocking state|disabled state" | tail -30`, 20000);
+    const uplink = (out.match(/UPLINK=(\S+)/) || [])[1] || null;
+    const ports = [...out.matchAll(/PORT=(\S+) (\S+)/g)].map(m => ({ name: m[1], state: m[2], uplink: m[1] === uplink }));
+    const log = (out.split('##LOG')[1] || '').trim().split('\n').filter(Boolean);
+    return { uplink, gw: (out.match(/GW=(\S*)/) || [])[1], ports, log, suspects: loopPorts(log.filter(isLoopLine)) };
+  }
+  if (action === 'port-down' || action === 'port-up') {
+    if (!port) throw new Error('اختار البورت');
+    if (action === 'port-down') {
+      const info = await loopFix(id, 'inspect');
+      if (info.uplink && info.uplink === port) throw new Error(`البورت ${port} هو اللي جاي منه النت للأكسس — لو اتقفل الأكسس هيفصل. اقفل البورت التاني أو شيل الكابل الزيادة بإيدك`);
+      if (!info.uplink) throw new Error('مش قادر أعرف بورت النت بتاع الأكسس، فمش هقفل أي بورت علشان الأكسس مايفصلش. شيّك على الكابلات بإيدك أو شغّل STP');
+    }
+    const out = await execOn(id, `ip link set ${port} ${action === 'port-down' ? 'down' : 'up'} && echo FIX_OK`, 15000);
+    if (!out.includes('FIX_OK')) throw new Error(out.trim() || 'فشل');
+    d.loopPortDown = action === 'port-down' ? port : null;
+    addAlert('info', d, 'loopfix', `${action === 'port-down' ? 'اتقفل' : 'اتفتح'} بورت ${port} على ${label(d)}`, action === 'port-down' ? 'القفل مؤقت لحد ما الأكسس يعمل ريستارت أو تفتحه من البرنامج' : '');
+    return { ok: true };
+  }
+  if (action === 'stp-on') {
+    const out = await execOn(id, `sec=$(uci show network | sed -n "s/^network\\.\\([^.=]*\\)\\.name='br-lan'$/\\1/p" | head -1); [ -n "$sec" ] && uci set network.$sec.stp='1' && uci commit network; ip link set br-lan type bridge stp_state 1 2>/dev/null || brctl stp br-lan on; echo FIX_OK`, 15000);
+    if (!out.includes('FIX_OK')) throw new Error(out.trim() || 'فشل');
+    addAlert('info', d, 'loopfix', `اتشغل STP على ${label(d)}`, 'البريدج هيقفل البورت اللي عامل لوب لوحده');
+    return { ok: true };
+  }
+  throw new Error('أمر مش معروف');
 }
 let lastDhcp = 0, dhcpRunning = false;
 async function dhcpCheck(force) {
@@ -851,9 +902,12 @@ app.post('/api/restart', auth(), needLicense, async (req, res) => {
   try { await restartDevice(d.id, req.body.mode === 'reboot' ? 'reboot' : 'wifi'); addAlert('info', d, 'manual', `${req.body.mode === 'reboot' ? 'ريستارت' : 'ريستارت وايرلس'}: ${label(d)}`, `بواسطة ${req.user.name}`); res.json({ ok: true }); }
   catch (e) { res.json({ ok: false, error: e.message }); }
 });
-app.get('/api/protect', auth(), needLicense, (req, res) => res.json({ ok: true, dhcp: db.dhcpSeen, loops: Object.values(db.devices).filter(d => d.loopAt).map(d => ({ id: d.id, name: label(d), ip: d.ip, at: d.loopAt })), settings: db.settings.protect, running: dhcpRunning }));
+app.get('/api/protect', auth(), needLicense, (req, res) => res.json({ ok: true, dhcp: db.dhcpSeen, loops: Object.values(db.devices).filter(d => d.loopAt).map(d => ({ id: d.id, name: label(d), ip: d.ip, at: d.loopAt, info: d.loopInfo || null, portDown: d.loopPortDown || null, os: d.os })), settings: db.settings.protect, running: dhcpRunning }));
 app.post('/api/protect/dhcp-now', auth(), needLicense, async (req, res) => { await dhcpCheck(true); res.json({ ok: true, dhcp: db.dhcpSeen }); });
 app.post('/api/protect/allow', auth('admin'), (req, res) => { const s = String(req.body.server || ''); const A = db.settings.protect.allowedDhcp; if (req.body.remove) db.settings.protect.allowedDhcp = A.filter(x => x !== s); else if (s && !A.includes(s)) A.push(s); saveDb(); res.json({ ok: true }); });
+app.post('/api/protect/loop-fix', auth(), needLicense, async (req, res) => {
+  try { res.json({ ok: true, ...(await loopFix(req.body.id, req.body.action, req.body.port)) }); } catch (e) { res.json({ ok: false, error: e.message }); }
+});
 app.post('/api/protect/clear-loop', auth(), (req, res) => { const d = db.devices[req.body.id]; if (d) d.loopAt = null; saveDb(); res.json({ ok: true }); });
 app.get('/api/report/preview', auth(), (req, res) => res.json({ ok: true, text: dailyReport() }));
 app.post('/api/report/send', auth('admin'), async (req, res) => res.json(await sendTelegram(dailyReport())));
@@ -932,4 +986,4 @@ if (require.main === module) {
   });
   srv.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `البورت ${PORT} مستخدم — البرنامج شغال بالفعل` : e.message); process.exit(e.code === 'EADDRINUSE' ? 3 : 1); });
 }
-module.exports = { app, programScript, chainAlerts, computeStuck, dailyReport, botCommand, parseCollect, expandRange, buildTopology, healthOf, db: () => db };
+module.exports = { loopCheck, loopPorts, app, programScript, chainAlerts, computeStuck, dailyReport, botCommand, parseCollect, expandRange, buildTopology, healthOf, db: () => db };
