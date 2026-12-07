@@ -564,7 +564,7 @@ let TTSQ = [], TTSA = null;
 function playTtsQueue() {
   if (TTSA || !TTSQ.length) return; const t = TTSQ.shift();
   const a = new Audio((LOCAL ? '' : '/') + 'api/tts?t=' + encodeURIComponent(t)); a.volume = SND.get().vol; TTSA = a;
-  const next = () => { TTSA = null; playTtsQueue(); }; a.onended = next; a.onerror = () => { if (!window._ttsErr) { window._ttsErr = 1; toast('❌ مقدرش يجيب النطق العربي — اتأكد إن الكمبيوتر عليه نت', 5000); } next(); }; a.play().catch(e => { if (!window._ttsPl) { window._ttsPl = 1; toast('🔈 اضغط في أي مكان في الصفحة علشان الصوت يشتغل', 5000); } next(); });
+  const next = () => { TTSA = null; playTtsQueue(); }; a.onended = next; a.onerror = () => { const v = arVoice(); if (v && window._ttsFallback) { try { const u = new SpeechSynthesisUtterance(window._ttsFallback); u.voice = v; u.lang = v.lang; speechSynthesis.speak(u); } catch {} TTSQ = []; window._ttsFallback = null; } else if (!window._ttsErr) { window._ttsErr = 1; toast('❌ مقدرش يجيب النطق العربي — اتأكد إن الكمبيوتر عليه نت', 5000); } next(); }; a.play().catch(e => { if (!window._ttsPl) { window._ttsPl = 1; toast('🔈 اضغط في أي مكان في الصفحة علشان الصوت يشتغل', 5000); } next(); });
 }
 function arVoice() { try { return speechSynthesis.getVoices().find(x => /^ar/i.test(x.lang)); } catch { return null; } }
 try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch {}
@@ -572,11 +572,10 @@ const clean = t => String(t || '').replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, '')
 function speak(text) {
   text = clean(text); if (!text || isMuted()) return;
   if (window.MSC && MSC.speak) { try { MSC.speak(text); } catch {} return; }
-  const v = arVoice();
-  if (v) { try { const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = 0.95; u.volume = SND.get().vol; setTimeout(() => speechSynthesis.speak(u), 2600); } catch {} return; }
-  if (LOCAL) return;
-  // كل جملة لوحدها (الحد 180 حرف)
+  // على الكمبيوتر: النطق العربي من البرنامج نفسه (نفس الصوت في كروم وفايرفوكس وإيدج) — ولو النت مش شغال نستخدم صوت عربي من الجهاز لو موجود
+  if (LOCAL) { const v = arVoice(); if (v) { try { const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.volume = SND.get().vol; speechSynthesis.speak(u); } catch {} } return; }
   const parts = []; let cur = ''; for (const sen of text.split(/(?<=[.،!؟])\s+/)) { if ((cur + ' ' + sen).length > 180 && cur) { parts.push(cur); cur = ''; } cur = cur ? cur + ' ' + sen : sen; while (cur.length > 180) { parts.push(cur.slice(0, 180)); cur = cur.slice(180); } } if (cur.trim()) parts.push(cur);
+  window._ttsFallback = text;
   setTimeout(() => { TTSQ.push(...parts); playTtsQueue(); }, 2600);
 }
 function sysNotify(a) {

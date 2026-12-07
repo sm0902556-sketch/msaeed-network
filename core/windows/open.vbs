@@ -1,6 +1,7 @@
-' M saeed Core - فتح البرنامج (ويشغّله لو مش شغال)
+' M saeed Core - فتح البرنامج في كروم (ويشغّله لو مش شغال) — المبرمج محمد سعيد 01123840671
 Set sh = CreateObject("WScript.Shell")
-dir = CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName)
+Set fso = CreateObject("Scripting.FileSystemObject")
+dir = fso.GetParentFolderName(WScript.ScriptFullName)
 Function IsUp()
   On Error Resume Next
   Set x = CreateObject("MSXML2.ServerXMLHTTP")
@@ -16,4 +17,13 @@ If Not IsUp() Then
     If IsUp() Then Exit For
   Next
 End If
-sh.Run "http://localhost:8585"
+url = "http://localhost:8585"
+chrome = ""
+For Each p In Array(sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\Google\Chrome\Application\chrome.exe", sh.ExpandEnvironmentStrings("%ProgramFiles(x86)%") & "\Google\Chrome\Application\chrome.exe", sh.ExpandEnvironmentStrings("%LocalAppData%") & "\Google\Chrome\Application\chrome.exe")
+  If chrome = "" And fso.FileExists(p) Then chrome = p
+Next
+If chrome <> "" Then
+  sh.Run """" & chrome & """ --app=" & url & " --autoplay-policy=no-user-gesture-required", 1, False
+Else
+  sh.Run url
+End If

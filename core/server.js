@@ -934,7 +934,8 @@ function applyRestore(x) {
 /* ======================= السيرفر والصلاحيات ======================= */
 const app = express();
 app.use(express.json({ limit: '40mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+// الصفحة دايمًا آخر نسخة (من غير كاش قديم في المتصفح)
+app.use(express.static(path.join(__dirname, 'public'), { setHeaders: (res, f) => { if (/\.(html|js|json)$/.test(f)) res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate'); } }));
 const getTok = req => (req.headers.cookie || '').match(/msc_s=([a-f0-9]+)/)?.[1];
 function getUser(req) {
   const tok = getTok(req); const s = tok && db.sessions[tok]; if (!s || s.exp < Date.now()) return null;

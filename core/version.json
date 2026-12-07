@@ -1,11 +1,11 @@
 {
- "version": "1.2.4",
- "notes": "الصفحة بتتحدث لوحدها بعد التحديث (علشان النطق العربي يشتغل)",
+ "version": "1.2.5",
+ "notes": "النطق العربي من البرنامج نفسه في كل المتصفحات + الأيقونة بتفتح في كروم",
  "files": {
-  "server.js": "81b4d98985bc4b05d05cbc1ecf749d90bfad71c87c1903555fecff105b8550c2",
-  "package.json": "3bcc6e8a8f541307f9154a198370b5dd2a8245a2edaf9603a94cede49db37080",
-  "public/index.html": "f64cdbaad8221b5f3322d23ea7a705fd1a6fc67e04de12bcc5675e919aea79db",
-  "public/engine.js": "4e68d3ef968bfa2e098e6ac4c698099f6d789dadbad203c1f69b8fe7a4421a3a",
+  "server.js": "dbb27cca5ec47149988e6c17266d543111d3f0febc92bc81577346b4872f83e9",
+  "package.json": "8882575ae107f14e13e55ca315cf353a6e81bee8b2ffa6b677107aa2c7fc60f8",
+  "public/index.html": "e6dddf65ff96acc1f5a1793ce11ac5b177c6aa5753d69ecc527d4dfabc09b1d3",
+  "public/engine.js": "238282a9c7cd9b785dbf3e2468952cf91b611d4d02fcc5bee77cca0a7d2c5a86",
   "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
