@@ -76,7 +76,7 @@ const DEFAULT_SETTINGS = {
   ],
   telegram: { enabled: false, token: '', chatId: '', notifyDown: true, notifyUp: true, notifyAffected: false, notifyPorts: true, notifyReboot: true, notifyFlap: true, notifyLoop: true, quietFrom: '', quietTo: '',
     tplDown: '🔴 <b>واقع:</b> {name} ({ip}){site}{affected}', tplUp: '🟢 <b>رجع:</b> {name} ({ip}) — كان واقع {duration}' },
-  alerts: { flapSec: 60, flapCount: 3, roles: { client: 'none' } },
+  alerts: { flapSec: 60, flapCount: 3, roles: { client: 'none' }, silentGeneric: true },
   roleInt: { core: 10, router: 15, switch: 20, ap: 30, bridge: 20, server: 20, client: 60, other: 30 },
   l2: { autoEveryMin: 15 },
   autoBackup: true, keepBackups: 30, requireLogin: false,
@@ -97,6 +97,7 @@ function normalizeDb(x) {
   x.settings.apcheck = Object.assign(structuredClone(DEFAULT_SETTINGS.apcheck), x.settings.apcheck || {});
   x.settings.smart = Object.assign(structuredClone(DEFAULT_SETTINGS.smart), x.settings.smart || {});
   for (const k of ['alerts', 'roleInt', 'l2']) x.settings[k] = Object.assign(structuredClone(DEFAULT_SETTINGS[k]), x.settings[k] || {});
+  if (x.settings.alerts.silentGeneric == null) x.settings.alerts.silentGeneric = true;
   x.settings.alerts.roles = x.settings.alerts.roles || {};
   for (const u of x.users || []) if (u.name === 'المبرمج محمد سعيد') u.name = 'M saeed';
   // النسخ القديمة (اللي فيها أجهزة) معدّية على الإعداد الأولي خلاص
@@ -509,7 +510,7 @@ function updateIncidents(now) {
 }
 /* ---------- سياسات التنبيه: حماية من الرفرفة + كتم جهاز + أدوار صامتة + قوالب تليجرام ---------- */
 const isMutedDev = d => d && d.muteUntil && d.muteUntil > Date.now();
-const alertable = d => d && !isMutedDev(d) && (db.settings.alerts.roles?.[d.role] || 'all') !== 'none';
+const alertable = d => d && !isMutedDev(d) && (db.settings.alerts.roles?.[d.role] || 'all') !== 'none' && !(db.settings.alerts.silentGeneric && (d.family === 'generic' || !d.family));
 function renderTpl(t, d, x = {}) {
   const map = { name: label(d), ip: d.ip, site: siteName(d.siteId) ? ' — ' + siteName(d.siteId) : '', role: ROLES[d.role] || '', duration: x.duration || '', affected: x.aff ? `\n   ⚠️ متأثر بسببه ${x.aff} جهاز` : '', time: new Date().toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }) };
   return String(t || '').replace(/\{(\w+)\}/g, (m, k) => k in map ? escH(map[k]) : m);
@@ -1359,6 +1360,11 @@ app.post('/api/device', auth('operator'), (req, res) => {
   audit(req, b.id ? 'تعديل جهاز' : 'إضافة جهاز', `${label(d)} (${d.ip})`);
   saveDb(); res.json({ ok: true, id: d.id });
 });
+app.post('/api/device/deleteGeneric', auth('admin'), (req, res) => {
+  const ids = Object.values(db.devices).filter(d => d.family === 'generic' || !d.family).map(d => d.id);
+  for (const id of ids) { for (const x of Object.values(db.devices)) if (x.parentId === id) x.parentId = null; delete db.devices[id]; delete db.history[id]; delete db.configs[id]; delete traffic[id]; }
+  audit(req, 'مسح الأجهزة العامة', ids.length + ' جهاز'); saveDb(); res.json({ ok: true, removed: ids.length });
+});
 app.post('/api/device/delete', auth('admin'), (req, res) => {
   audit(req, 'مسح أجهزة', [].concat(req.body.ids || req.body.id || []).map(id => db.devices[id] ? `${label(db.devices[id])} (${db.devices[id].ip})` : id).join('، '));
   for (const id of [].concat(req.body.ids || req.body.id || [])) { for (const x of Object.values(db.devices)) if (x.parentId === id) x.parentId = db.devices[id]?.parentId || null; delete db.devices[id]; delete db.history[id]; delete db.configs[id]; delete traffic[id]; }
@@ -1482,11 +1488,12 @@ app.post('/api/device/mute', auth('operator'), (req, res) => {
   const m = Number(req.body.minutes) || 0; d.muteUntil = m > 0 ? Date.now() + m * 60e3 : (m < 0 ? Date.now() + 3650 * 86400e3 : null);
   audit(req, m ? 'كتم تنبيهات جهاز' : 'إلغاء كتم جهاز', `${label(d)} (${d.ip})${m > 0 ? ' — ' + m + ' دقيقة' : m < 0 ? ' — دايمًا' : ''}`); saveDb(); res.json({ ok: true });
 });
-app.get('/api/alerts/policy', auth(), (req, res) => res.json({ ok: true, alerts: db.settings.alerts, roleInt: db.settings.roleInt, l2: db.settings.l2, apcheckAuto: db.settings.apcheck.autoEveryMin || 0, tpl: { down: db.settings.telegram.tplDown, up: db.settings.telegram.tplUp }, notify: { flap: db.settings.telegram.notifyFlap, loop: db.settings.telegram.notifyLoop }, roles: ROLES, muted: Object.values(db.devices).filter(isMutedDev).map(d => ({ id: d.id, name: label(d), ip: d.ip, until: d.muteUntil })) }));
+app.get('/api/alerts/policy', auth(), (req, res) => res.json({ ok: true, alerts: db.settings.alerts, silentGeneric: db.settings.alerts.silentGeneric !== false, roleInt: db.settings.roleInt, l2: db.settings.l2, apcheckAuto: db.settings.apcheck.autoEveryMin || 0, tpl: { down: db.settings.telegram.tplDown, up: db.settings.telegram.tplUp }, notify: { flap: db.settings.telegram.notifyFlap, loop: db.settings.telegram.notifyLoop }, roles: ROLES, muted: Object.values(db.devices).filter(isMutedDev).map(d => ({ id: d.id, name: label(d), ip: d.ip, until: d.muteUntil })) }));
 app.post('/api/alerts/policy', auth('admin'), (req, res) => {
   const b = req.body, A = db.settings.alerts, T = db.settings.telegram;
   if (b.flapSec != null) A.flapSec = Math.max(0, Number(b.flapSec) || 0);
   if (b.flapCount != null) A.flapCount = Math.max(2, Number(b.flapCount) || 3);
+  if (b.silentGeneric != null) A.silentGeneric = !!b.silentGeneric;
   if (b.roles) for (const [k, v] of Object.entries(b.roles)) if (ROLES[k]) A.roles[k] = v === 'none' ? 'none' : 'all';
   if (b.roleInt) for (const [k, v] of Object.entries(b.roleInt)) if (ROLES[k]) db.settings.roleInt[k] = Math.max(5, Number(v) || 30);
   if (b.l2Every != null) db.settings.l2.autoEveryMin = Math.max(0, Number(b.l2Every) || 0);

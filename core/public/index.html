@@ -251,8 +251,9 @@ const siteOpts = (v, empty = 'بدون موقع') => opts(Object.fromEntries(ST.
 const famOpts = (v, empty) => opts(Object.fromEntries(Object.entries(ST.families).map(([k, f]) => [k, f.name])), v, empty);
 function pDevices(el) {
   const L = filtered();
+  const genericCount = ST.devices.filter(d => d.family === 'generic' || !d.family).length;
   const keep = document.activeElement?.id === 'q';
-  el.innerHTML = head(`الأجهزة <span class="muted sm">(${L.length})</span>`, isOp() ? `<button class="btn p sm" onclick="devEdit()">+ جهاز</button>` : '') +
+  el.innerHTML = head(`الأجهزة <span class="muted sm">(${L.length})</span>`, (isAdmin() && genericCount ? `<button class="btn sm" onclick="cleanGeneric(${genericCount})">🧹 امسح العامة (${genericCount})</button>` : '') + (isOp() ? `<button class="btn p sm" onclick="devEdit()">+ جهاز</button>` : '')) +
   `<div class="card"><div class="fr"><input id="q" placeholder="🔍 بحث بالاسم / IP / ماك / تاج" value="${esc(FILT.q)}" oninput="FILT.q=this.value;pDevices($('#page'))">
   <select onchange="FILT.state=this.value;renderPage()">${opts({ up: 'شغال', down: 'واقع', affected: 'متأثر', unknown: 'مش معروف', paused: 'متوقف' }, FILT.state, 'كل الحالات')}</select>
   <select onchange="FILT.site=this.value;renderPage()">${siteOpts(FILT.site, 'كل المواقع')}</select>
@@ -266,6 +267,7 @@ function pDevices(el) {
   </tbody></table></div></div>`;
   if (keep) { const q = $('#q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
+async function cleanGeneric(n) { if (!confirm(`تمسح ${n} جهاز عام (مراقبة بس)؟ دي الموبايلات والعملاء اللي اتلقوا في الفحص. الأكسسات والراوترات مش هتتمسح.`)) return; const r = await act('device/deleteGeneric', {}, 'اتمسحوا'); if (r) { await loadState(); renderPage(); } }
 const tSel = (id, on) => { on ? SEL.add(id) : SEL.delete(id); renderPage(); };
 const selAll = on => { for (const d of filtered()) on ? SEL.add(d.id) : SEL.delete(d.id); renderPage(); };
 async function delSel() { if (!confirm(`تمسح ${SEL.size} جهاز من البرنامج؟`)) return; if (await act('device/delete', { ids: [...SEL] }, 'اتمسحوا')) { SEL.clear(); await loadState(); renderPage(); } }
@@ -541,7 +543,8 @@ async function pPolicy(el) {
   const dis = ad ? '' : 'disabled';
   el.innerHTML = head('سياسات التنبيه', ad ? `<button class="btn p sm" onclick="savePolicy()">💾 حفظ</button>` : '') +
   `<div class="card"><h3>🛡️ الحماية من الرفرفة</h3><div class="muted sm">علشان ماتتزعجش من جهاز بيفصل ثواني ويرجع.</div><div class="fr" style="margin-top:8px"><div><label class="f">ماتبعتش «واقع» غير لو فضل واقع (ثانية)</label><input id="po_fs" type="number" min="0" value="${A.flapSec}" ${dis}></div><div><label class="f">لو فصل ورجع كام مرة في ربع ساعة يبقى «بيفصل ويرجع»</label><input id="po_fc" type="number" min="2" value="${A.flapCount}" ${dis}></div></div>
-   <label class="row sm" style="margin-top:10px"><input type="checkbox" class="chk" id="po_nf" ${r.notify.flap ? 'checked' : ''} ${dis}> ابعت تليجرام للجهاز اللي بيفصل ويرجع</label></div>
+   <label class="row sm" style="margin-top:10px"><input type="checkbox" class="chk" id="po_nf" ${r.notify.flap ? 'checked' : ''} ${dis}> ابعت تليجرام للجهاز اللي بيفصل ويرجع</label>
+   <label class="row" style="margin-top:8px;align-items:flex-start"><input type="checkbox" class="chk" id="po_sg" ${r.silentGeneric ? 'checked' : ''} ${dis}><span>🔕 الأجهزة العامة (مراقبة بس) من غير تنبيه<div class="xs muted">الموبايلات والعملاء اللي بتظهر وتختفي بتتراقب وتبان في اللوحة، بس مابتبعتش «واقع/رجع» علشان ماتزعجكش</div></span></label></div>
   <div class="card"><h3>🏷️ حسب الدور</h3><div class="muted sm">سرعة فحص كل دور، وهل يبعت تنبيه ولا لأ (مثلًا العملاء من غير تنبيه).</div>
    <div class="tw" style="margin-top:8px"><table><thead><tr><th>الدور</th><th>الفحص كل (ثانية)</th><th>التنبيه</th></tr></thead><tbody>${Object.entries(r.roles).map(([k, n]) => `<tr><td><b>${esc(n)}</b></td><td><input type="number" min="5" style="width:100px" value="${r.roleInt[k] || 30}" ${dis} onchange="_pol.roleInt['${k}']=+this.value"></td><td><select style="width:auto" ${dis} onchange="_pol.roles['${k}']=this.value"><option value="all">ينبّه</option><option value="none" ${A.roles[k] === 'none' ? 'selected' : ''}>صامت</option></select></td></tr>`).join('')}</tbody></table></div></div>
   <div class="card"><h3>⏱️ فحوصات أوتوماتيك</h3><div class="fr"><div><label class="f">كشف اللوب والماكات المكررة كل (دقيقة) — 0 = لأ</label><input id="po_l2" type="number" min="0" value="${r.l2.autoEveryMin}" ${dis}></div><div><label class="f">فحص الأكسسات كل (دقيقة) — 0 = لأ</label><input id="po_ap" type="number" min="0" value="${r.apcheckAuto}" ${dis}></div></div>
@@ -550,7 +553,7 @@ async function pPolicy(el) {
    <label class="f">جهاز واقع</label><input id="po_td" value="${esc(r.tpl.down)}" ${dis}><label class="f">جهاز رجع</label><input id="po_tu" value="${esc(r.tpl.up)}" ${dis}></div>
   <div class="card"><h3>🔇 الأجهزة المكتومة (${r.muted.length})</h3>${r.muted.map(m => `<div class="row sm" style="padding:6px 0;border-bottom:1px solid var(--line)"><b style="cursor:pointer" onclick="devModal('${m.id}')">${esc(m.name)}</b><span class="ltr xs muted">${m.ip}</span><span class="sp"></span><span class="xs">لحد ${fmtT(m.until)}</span>${isOp() ? `<button class="btn sm" onclick="act('device/mute',{id:'${m.id}',minutes:0},'اتلغى').then(()=>renderPage())">إلغاء</button>` : ''}</div>`).join('') || '<div class="muted sm">مفيش — تكتم جهاز من نافذته</div>'}</div>`;
 }
-async function savePolicy() { await act('alerts/policy', { flapSec: $('#po_fs').value, flapCount: $('#po_fc').value, notifyFlap: $('#po_nf').checked, notifyLoop: $('#po_nl').checked, l2Every: $('#po_l2').value, apEvery: $('#po_ap').value, tplDown: $('#po_td').value, tplUp: $('#po_tu').value, roles: _pol.roles, roleInt: _pol.roleInt }, 'اتحفظ ✅'); renderPage(); }
+async function savePolicy() { await act('alerts/policy', { flapSec: $('#po_fs').value, flapCount: $('#po_fc').value, notifyFlap: $('#po_nf').checked, silentGeneric: $('#po_sg').checked, notifyLoop: $('#po_nl').checked, l2Every: $('#po_l2').value, apEvery: $('#po_ap').value, tplDown: $('#po_td').value, tplUp: $('#po_tu').value, roles: _pol.roles, roleInt: _pol.roleInt }, 'اتحفظ ✅'); renderPage(); }
 
 /* ---------- المجموعات ---------- */
 let GTAB = 'sites';
