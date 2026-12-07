@@ -141,7 +141,7 @@ async function logout() { await api('logout', {}); try { localStorage.removeItem
 
 /* ---------- الهيكل ---------- */
 const PAGES = [
-  ['home', '🏠', 'الرئيسية'], ['devices', '🖧', 'الأجهزة'], ['stuck', '🧲', 'الأجهزة المعلّقة'], ['apcheck', '🩺', 'فحص الأكسسات'], ['loop', '🔁', 'كشف اللوب'], ['dupmac', '🧬', 'الماكات المكررة'], ['map', '🗺️', 'الخريطة'], ['discover', '🔍', 'الاكتشاف'],
+  ['home', '🏠', 'الرئيسية'], ['devices', '🖧', 'الأجهزة'], ['stuck', '🧲', 'الأجهزة المعلّقة'], ['apcheck', '🩺', 'فحص الأكسسات'], ['smart', '⏰', 'الريستارت الذكي'], ['loop', '🔁', 'كشف اللوب'], ['dupmac', '🧬', 'الماكات المكررة'], ['map', '🗺️', 'الخريطة'], ['discover', '🔍', 'الاكتشاف'],
   ['alerts', '🔔', 'التنبيهات'], ['traffic', '📈', 'الترافيك'], ['ops', '⚙️', 'التشغيل'], ['settings', '🛠️', 'الإعدادات'],
 ];
 const isOp = () => ME && (ME.role === 'admin' || ME.role === 'operator');
@@ -165,7 +165,7 @@ function render() {
 function head(title, extra = '') { return `<div class="top"><h1>${title}</h1>${extra}<button class="btn sm" id="sndBtn" onclick="muteMenu()" title="الصوت والكتم">${sndLabel()}</button><button class="btn sm" onclick="toggleTheme()" title="الثيم">🌓</button></div>`; }
 function renderPage() {
   const el = $('#page'); if (!el) return;
-  const f = { home: pHome, devices: pDevices, stuck: pStuck, apcheck: pApcheck, loop: pLoop, dupmac: pDupmac, map: pMap, discover: pDiscover, alerts: pAlerts, traffic: pTraffic, ops: pOps, settings: pSettings }[PAGE] || pHome;
+  const f = { home: pHome, devices: pDevices, stuck: pStuck, apcheck: pApcheck, loop: pLoop, dupmac: pDupmac, smart: pSmart, map: pMap, discover: pDiscover, alerts: pAlerts, traffic: pTraffic, ops: pOps, settings: pSettings }[PAGE] || pHome;
   f(el);
 }
 const devById = id => ST.devices.find(d => d.id === id);
@@ -411,6 +411,35 @@ async function pDupmac(el) {
 }
 async function fixMac(ids, name) { if (!confirm(`${name ? name + ': ' : ''}ياخد ماك جديد ويعمل ريستارت؟`)) return; toast('بيظبط…'); const r = await act('l2/newmac', { ids }); if (!r) return; const ok = r.results.filter(x => x.ok).length, bad = r.results.filter(x => !x.ok); toast(`✅ اتظبط ${ok}${bad.length ? ` — فشل ${bad.length}: ${bad[0].error}` : ''}`, 5000); renderPage(); }
 function fixDups() { const ids = []; const seen = new Set(); for (const c of window._dups || []) for (const d of c.devices.slice(1)) if (!d.macFixedAt && !seen.has(d.id)) { seen.add(d.id); ids.push(d.id); } fixMac(ids, `${ids.length} جهاز`); }
+
+
+/* ---------- الريستارت الذكي ---------- */
+let smT = null;
+async function pSmart(el) {
+  const r = await api('smart'); if (!r.ok) return; const S = r.settings, A = isAdmin(), J = r.job, L = r.last;
+  window._sm = JSON.parse(JSON.stringify(S));
+  const fams = { openwrt: 'OpenWrt', ddwrt: 'DD-WRT', airos: 'airOS', realtek: 'Realtek', mikrotik: 'MikroTik' };
+  el.innerHTML = head('الريستارت الذكي', A ? `<button class="btn r sm" onclick="if(confirm('ريستارت ذكي لـ ${r.up} جهاز دلوقتي؟'))act('smart/run',{},'بدأ الريستارت الذكي').then(()=>setTimeout(renderPage,800))">⏻ شغّله دلوقتي</button>` : '') +
+  `<div class="card"><div class="sm">في المواعيد اللي بتحطها، البرنامج بيعمل ريستارت لكل الأجهزة <b>بذكاء</b>:</div><ul class="sm" style="margin:6px 0;line-height:1.9">
+   <li>بيبدأ من <b>آخر السلسلة لأولها</b> — الأكسس اللي ورا التاني بياخد الأمر الأول، فمحدش بيتقطع قبل ما يوصله الأمر</li>
+   <li>بيتخطى الأجهزة <b>الواقعة</b>${S.minUptimeH ? ` واللي عملت ريستارت من أقل من ${S.minUptimeH} ساعة` : ''}</li>
+   <li>بعد ما يخلص بـ 4 دقايق <b>بيتأكد إن كله رجع</b> ويبعتلك على تليجرام مين مارجعش</li></ul>
+   <div class="row"><span class="dot ${S.enabled ? 's-up' : 's-unknown'}"></span><b>${S.enabled ? 'شغال' : 'متوقف'}</b><span class="muted sm">· ${r.count} جهاز (${r.up} شغال دلوقتي)</span></div></div>
+  ${J ? `<div class="card"><h3>⏳ شغال دلوقتي</h3><div class="list">${jobRow(J)}</div></div>` : ''}
+  ${L ? `<div class="card"><h3>آخر مرة: ${fmtT(L.at)}</h3><div class="sm">${L.total} جهاز${L.skipped?.length ? ` · اتخطى ${L.skipped.length} (${L.skipped.slice(0, 6).map(x => esc(x.name) + ' — ' + esc(x.why)).join('، ')})` : ''}</div>${L.verify ? `<div class="sm" style="margin-top:6px">${L.verify.notBack.length ? `<span class="t-down">❌ مارجعش ${L.verify.notBack.length}:</span> ${L.verify.notBack.map(x => `<a style="cursor:pointer" onclick="devModal('${x.id}')">${esc(x.name)}</a> <span class="ltr xs">${x.ip}</span>`).join('، ')}` : '<span class="t-up">✅ كل الأجهزة رجعت</span>'}</div>` : L && !J ? '<div class="xs muted" style="margin-top:6px">بيتأكد إن الأجهزة رجعت…</div>' : ''}</div>` : ''}
+  ${A ? `<div class="card"><h3>⏰ المواعيد</h3><div class="row" id="smTimes">${S.times.map((t, i) => `<span class="tag" style="font-size:15px;padding:5px 12px"><span class="ltr">${t}</span> <a style="cursor:pointer;color:var(--bad)" onclick="_sm.times.splice(${i},1);smSave()">✕</a></span>`).join('') || '<span class="muted sm">مفيش مواعيد</span>'}</div>
+    <div class="row" style="margin-top:10px"><input type="time" id="smNew" style="width:auto;direction:ltr" value="04:00"><button class="btn sm p" onclick="_sm.times.push($('#smNew').value);smSave()">+ ضيف ميعاد</button></div>
+    <label class="f" style="margin-top:12px">الأيام (سيبها فاضية = كل يوم)</label><div class="row">${DAYS.map((d, i) => `<label class="row sm"><input type="checkbox" class="chk" ${S.days.includes(i) ? 'checked' : ''} onchange="this.checked?_sm.days.push(${i}):_sm.days=_sm.days.filter(x=>x!==${i});smSave(1)"> ${d}</label>`).join('')}</div></div>
+   <div class="card"><h3>⚙️ الإعدادات</h3>
+    <label class="f">الأنواع اللي تتعمل ريستارت</label><div class="row">${Object.entries(fams).map(([k, n]) => `<label class="row sm"><input type="checkbox" class="chk" ${S.families.includes(k) ? 'checked' : ''} onchange="this.checked?_sm.families.push('${k}'):_sm.families=_sm.families.filter(x=>x!=='${k}');smSave(1)"> ${n}</label>`).join('')}</div>
+    <div class="fr" style="margin-top:6px"><div><label class="f">الموقع</label><select onchange="_sm.siteId=this.value;smSave(1)">${siteOpts(S.siteId, 'كل المواقع')}</select></div>
+     <div><label class="f">ثواني بين كل جهاز والتاني</label><input type="number" min="0" value="${S.gapSec}" onchange="_sm.gapSec=+this.value;smSave(1)"></div>
+     <div><label class="f">اتخطى اللي عمل ريستارت من أقل من (ساعة) — 0 = لأ</label><input type="number" min="0" value="${S.minUptimeH}" onchange="_sm.minUptimeH=+this.value;smSave(1)"></div></div>
+    <label class="row sm" style="margin-top:10px"><input type="checkbox" class="chk" ${S.verify ? 'checked' : ''} onchange="_sm.verify=this.checked;smSave(1)"> اتأكد بعدها إن كله رجع وابعتلي النتيجة</label>
+    <div class="row" style="margin-top:14px">${S.enabled ? `<button class="btn r" onclick="_sm.enabled=false;smSave()">⏸ وقّف الريستارت الذكي</button>` : `<button class="btn p" onclick="_sm.enabled=true;smSave()">▶️ شغّل الريستارت الذكي</button>`}</div></div>` : ''}`;
+  clearTimeout(smT); if (J && J.running || (L && !L.verify && Date.now() - L.at < 30 * 60e3)) smT = setTimeout(() => { if (PAGE === 'smart' && !$('.modal')) pSmart($('#page')); }, 3000);
+}
+async function smSave(quiet) { if (await act('smart', _sm, quiet ? null : 'اتحفظ ✅')) { if (!quiet) pSmart($('#page')); } }
 
 /* ---------- الخريطة ---------- */
 let MAPV = 'tree', COLL = new Set();

@@ -1,11 +1,11 @@
 {
- "version": "1.3.0",
- "notes": "زرارين جداد: كشف اللوب والماكات المكررة",
+ "version": "1.4.0",
+ "notes": "زرار الريستارت الذكي: مواعيد تعمل ريستارت لكل الأجهزة",
  "files": {
-  "server.js": "05be1a1582da0c11a9fa7b41c77ff25f21956a2f652bd8deb89190e4b85e3f8a",
-  "package.json": "f964d508378684bc81e538438a339341585a5c79ca1aecb05e5a1fbdd0a080c4",
-  "public/index.html": "125c2713a89687e6073ae7ad9d02543b18da6c5bfc2ad494c2d24a64d0b7de4f",
-  "public/engine.js": "1ee850ea210bc730337b19da72a54c9d146e2a25eb0c86a3b274872604de20e4",
+  "server.js": "f18ae751355b595c02be0928a4e4ab3fb705285f8f0a1fde5bfd9e2f68a42d13",
+  "package.json": "43c933e54c2a8b3645be361f1b0c39faf5ea50bfb16ba6225bb071673548939d",
+  "public/index.html": "006e4c276e4ed8a2e399ac8859c6bdb28215018cf1f3491616a50c68636c0e20",
+  "public/engine.js": "04562b7decf1f9e03e5111c451f828006e278e5584ca1057696d6a3ee445394f",
   "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }

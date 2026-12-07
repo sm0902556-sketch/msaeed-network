@@ -77,6 +77,7 @@ const DEFAULT_SETTINGS = {
   telegram: { enabled: false, token: '', chatId: '', notifyDown: true, notifyUp: true, notifyAffected: false, notifyPorts: true, notifyReboot: true, quietFrom: '', quietTo: '' },
   autoBackup: true, keepBackups: 30,
   stuck: { idleSec: 300, autoEveryMin: 0, autoKick: false },
+  smart: { enabled: false, times: ['04:00'], days: [], families: ['openwrt', 'ddwrt', 'airos', 'realtek'], siteId: '', gapSec: 5, minUptimeH: 0, verify: true },
   apcheck: { lossPct: 10, slowMs: 80, maxLoad: 2, maxMemPct: 85, flaps: 3, oldDays: 20, stuckPerAp: 3 },
 };
 let db;
@@ -90,6 +91,7 @@ function normalizeDb(x) {
   x.settings.telegram = Object.assign(structuredClone(DEFAULT_SETTINGS.telegram), x.settings.telegram || {});
   x.settings.stuck = Object.assign(structuredClone(DEFAULT_SETTINGS.stuck), x.settings.stuck || {});
   x.settings.apcheck = Object.assign(structuredClone(DEFAULT_SETTINGS.apcheck), x.settings.apcheck || {});
+  x.settings.smart = Object.assign(structuredClone(DEFAULT_SETTINGS.smart), x.settings.smart || {});
   if (!x.meta.installId) x.meta.installId = 'MSC-' + crypto.randomBytes(4).toString('hex').toUpperCase();
   for (const d of Object.values(x.devices)) { d.tags = d.tags || []; d.check = d.check || { type: 'auto' }; }
   // النسخة 1.0.0 كانت بتبدأ الرينجات من .1 — نخليها من .2
@@ -757,6 +759,44 @@ async function runJob({ action, target, cmd, gapSec = 3, by = 'system', name }) 
   return job;
 }
 // الريستارت المجدول — بيتشيّك كل 20 ثانية
+
+/* ======================= الريستارت الذكي ======================= */
+// في المواعيد اللي بتحددها: ريستارت لكل الأجهزة من آخر السلسلة لأولها، بيتخطى الواقع، وبعدها بيتأكد إن كله رجع
+let smartLast = null;
+function smartList(S = db.settings.smart) {
+  return Object.values(db.devices).filter(d => !d.paused && S.families.includes(d.family) && ACTIONS.reboot.families.includes(d.family) && (!S.siteId || d.siteId === S.siteId));
+}
+async function runSmart(by = 'schedule') {
+  const S = db.settings.smart; const all = smartList(S);
+  const skipped = [];
+  const ids = all.filter(d => {
+    if (d.state !== 'up') { skipped.push({ name: label(d), ip: d.ip, why: 'واقع' }); return false; }
+    if (S.minUptimeH > 0 && d.uptime && d.uptime < S.minUptimeH * 3600) { skipped.push({ name: label(d), ip: d.ip, why: `عمل ريستارت من ${fmtDur(d.uptime)}` }); return false; }
+    return true;
+  }).map(d => d.id);
+  if (!ids.length) { addInbox('warn', null, 'الريستارت الذكي: مفيش أجهزة تتعمل', skipped.length ? `اتخطى ${skipped.length} جهاز` : ''); return null; }
+  const job = await runJob({ action: 'reboot', target: { type: 'ids', value: ids }, gapSec: S.gapSec, by, name: 'الريستارت الذكي' });
+  smartLast = { at: Date.now(), jobId: job.id, total: ids.length, skipped, verify: null };
+  db.meta.smartLast = smartLast;
+  if (S.verify) {
+    // بعد ما الريستارت يخلص بـ 4 دقايق: نتأكد مين رجع ومين لأ
+    const wait = setInterval(async () => {
+      if (job.running) return; clearInterval(wait);
+      setTimeout(async () => {
+        await monitorTick();
+        const ok = job.results.filter(r => r.ok).map(r => db.devices[r.id]).filter(Boolean);
+        const notBack = ok.filter(d => d.state !== 'up');
+        smartLast.verify = { at: Date.now(), back: ok.length - notBack.length, notBack: notBack.map(d => ({ id: d.id, name: label(d), ip: d.ip })) };
+        db.meta.smartLast = smartLast; saveDb();
+        const txt = `✅ رجع ${ok.length - notBack.length} من ${ok.length}${notBack.length ? `\n❌ مارجعش: ${notBack.slice(0, 15).map(d => `${label(d)} (${d.ip})`).join('، ')}` : ''}${skipped.length ? `\n⏭️ اتخطى ${skipped.length}` : ''}`;
+        addInbox(notBack.length ? 'crit' : 'ok', null, `الريستارت الذكي خلص`, txt);
+        queueTelegram(`🔄 <b>الريستارت الذكي خلص</b>\n${escH(txt)}`, !!notBack.length);
+      }, 4 * 60e3);
+    }, 5000);
+  }
+  saveDb();
+  return job;
+}
 function scheduleTick() {
   const now = new Date(); const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const day = now.getDay(); const key = now.toISOString().slice(0, 10) + ' ' + hm;
@@ -765,6 +805,8 @@ function scheduleTick() {
     s.lastKey = key; s.lastRun = Date.now();
     runJob({ action: s.action || 'reboot', target: s.target, cmd: s.cmd, gapSec: s.gapSec ?? 5, by: 'schedule', name: `مجدول: ${s.name}` });
   }
+  const SM = db.settings.smart; const smKey = 'smart ' + key;
+  if (SM.enabled && SM.times.includes(hm) && (!SM.days.length || SM.days.includes(day)) && db.meta.smartKey !== smKey) { db.meta.smartKey = smKey; runSmart('schedule'); }
   if (db.settings.autoBackup) {
     const today = now.toISOString().slice(0, 10);
     if (db.meta.lastAutoBackup !== today && now.getHours() >= 3) { db.meta.lastAutoBackup = today; try { localBackup('auto'); } catch (e) { console.error('backup', e.message); } }
@@ -1207,6 +1249,18 @@ app.post('/api/l2/newmac', auth('operator'), async (req, res) => {
   res.json({ ok: true, results: out });
 });
 app.post('/api/l2/loop', auth('operator'), async (req, res) => { try { res.json({ ok: true, msg: await loopAction(req.body.id, req.body.action, req.body.port) }); } catch (e) { res.json({ ok: false, error: e.message }); } });
+app.get('/api/smart', auth(), (req, res) => { const S = db.settings.smart; const L = smartList(S); const live = smartLast && jobs.find(j => j.id === smartLast.jobId); res.json({ ok: true, settings: S, count: L.length, up: L.filter(d => d.state === 'up').length, last: db.meta.smartLast || null, job: live || null }); });
+app.post('/api/smart', auth('admin'), (req, res) => {
+  const b = req.body; const S = db.settings.smart;
+  if (b.times) S.times = [...new Set(b.times.filter(t => /^\d{2}:\d{2}$/.test(t)))].sort();
+  if (b.days) S.days = b.days.map(Number).filter(n => n >= 0 && n <= 6);
+  if (b.families) S.families = b.families.filter(f => ACTIONS.reboot.families.includes(f));
+  for (const k of ['enabled', 'verify']) if (b[k] != null) S[k] = !!b[k];
+  for (const k of ['gapSec', 'minUptimeH']) if (b[k] != null) S[k] = Math.max(0, Number(b[k]) || 0);
+  if (b.siteId != null) S.siteId = b.siteId;
+  saveDb(); res.json({ ok: true });
+});
+app.post('/api/smart/run', auth('admin'), async (req, res) => { const j = await runSmart(req.user.username); res.json(j ? { ok: true, total: j.total } : { ok: false, error: 'مفيش أجهزة شغالة تتعمل' }); });
 app.get('/api/apcheck', auth(), (req, res) => res.json({ ok: true, run: apRun, data: db.apcheck || null, settings: db.settings.apcheck }));
 app.post('/api/apcheck/scan', auth('operator'), (req, res) => { apCheck(req.user.username); res.json({ ok: true }); });
 // نطق عربي للإشعارات الصوتية (للأجهزة اللي مفيهاش صوت عربي متسطب)
