@@ -76,6 +76,8 @@ const DEFAULT_SETTINGS = {
   ],
   telegram: { enabled: false, token: '', chatId: '', notifyDown: true, notifyUp: true, notifyAffected: false, notifyPorts: true, notifyReboot: true, quietFrom: '', quietTo: '' },
   autoBackup: true, keepBackups: 30,
+  stuck: { idleSec: 300, autoEveryMin: 0, autoKick: false },
+  apcheck: { lossPct: 10, slowMs: 80, maxLoad: 2, maxMemPct: 85, flaps: 3, oldDays: 20, stuckPerAp: 3 },
 };
 let db;
 function freshDb() {
@@ -86,6 +88,8 @@ function normalizeDb(x) {
   for (const k of Object.keys(base)) if (x[k] == null) x[k] = base[k];
   x.settings = Object.assign(structuredClone(DEFAULT_SETTINGS), x.settings || {});
   x.settings.telegram = Object.assign(structuredClone(DEFAULT_SETTINGS.telegram), x.settings.telegram || {});
+  x.settings.stuck = Object.assign(structuredClone(DEFAULT_SETTINGS.stuck), x.settings.stuck || {});
+  x.settings.apcheck = Object.assign(structuredClone(DEFAULT_SETTINGS.apcheck), x.settings.apcheck || {});
   if (!x.meta.installId) x.meta.installId = 'MSC-' + crypto.randomBytes(4).toString('hex').toUpperCase();
   for (const d of Object.values(x.devices)) { d.tags = d.tags || []; d.check = d.check || { type: 'auto' }; }
   // النسخة 1.0.0 كانت بتبدأ الرينجات من .1 — نخليها من .2
@@ -767,6 +771,121 @@ function scheduleTick() {
   }
 }
 
+/* ======================= الأجهزة المعلّقة (عميل معلّق على أكسس) ======================= */
+// بيقرا العملاء من كل أكسس OpenWrt شغال: عميل ظاهر على أكتر من أكسس = معلّق على القديم، أو عميل مفيش منه داتا من مدة طويلة
+const STUCK_SH = `for i in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do echo "@@IF $i $(iwinfo $i info 2>/dev/null | awk -F'"' '/ESSID/{print $2; exit}')"; iw dev $i station dump 2>/dev/null | grep -E '^Station|inactive time:|signal:|connected time:|rx bytes:|tx bytes:'; done; echo "@@MACS"; cat /sys/class/net/*/address 2>/dev/null`;
+let stuckRun = { running: false, done: 0, total: 0 };
+const isAp = d => ['openwrt'].includes(d.family) && !d.paused;
+async function stuckScan(by = 'manual') {
+  if (stuckRun.running) return;
+  const aps = Object.values(db.devices).filter(d => isAp(d) && d.state === 'up');
+  stuckRun = { running: true, done: 0, total: aps.length, startedAt: Date.now() };
+  const seen = {}, apMacs = new Set(), errors = [];
+  for (const d of Object.values(db.devices)) { if (d.mac) apMacs.add(d.mac); for (const i of d.ifaces || []) apMacs.add(i.mac); }
+  await pool(aps, NATIVE() ? 10 : 20, async ap => {
+    try {
+      const out = await shellOn(ap, STUCK_SH, 20000);
+      let r = null, st = null, inMacs = false; ap.wifiIfs = [];
+      for (const raw of out.split('\n')) {
+        const l = raw.trim(); let m;
+        if (l === '@@MACS') { inMacs = true; continue; }
+        if (inMacs) { if (/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(l)) apMacs.add(normMac(l)); continue; }
+        if ((m = l.match(/^@@IF (\S+)\s*(.*)$/))) { r = { ifname: m[1], ssid: m[2] }; ap.wifiIfs.push(r.ifname); continue; }
+        if ((m = l.match(/^Station\s+([0-9a-f:]{17})/i))) { st = { mac: normMac(m[1]), apId: ap.id, ifname: r?.ifname, ssid: r?.ssid }; (seen[st.mac] = seen[st.mac] || []).push(st); continue; }
+        if (!st) continue;
+        if ((m = l.match(/inactive time:\s*(\d+)/))) st.inactiveMs = Number(m[1]);
+        else if ((m = l.match(/^signal:\s*(-?\d+)/))) st.signal = Number(m[1]);
+        else if ((m = l.match(/connected time:\s*(\d+)/))) st.connected = Number(m[1]);
+        else if ((m = l.match(/rx bytes:\s*(\d+)/))) st.rxB = Number(m[1]);
+        else if ((m = l.match(/tx bytes:\s*(\d+)/))) st.txB = Number(m[1]);
+      }
+      ap.clients = Object.values(seen).flat().filter(x => x.apId === ap.id).length;
+    } catch (e) { errors.push({ id: ap.id, name: label(ap), ip: ap.ip, error: e.message }); }
+    stuckRun.done++;
+  });
+  const S = db.settings.stuck; const list = [];
+  for (const [mac, arr0] of Object.entries(seen)) {
+    if (apMacs.has(mac)) continue; // ده أكسس مش عميل
+    const arr = arr0.slice().sort((a, b) => (a.inactiveMs ?? 1e9) - (b.inactiveMs ?? 1e9));
+    const where = x => ({ apName: label(db.devices[x.apId]), apIp: db.devices[x.apId]?.ip });
+    if (arr.length > 1) {
+      const act = arr[0];
+      for (const x of arr.slice(1)) list.push({ ...x, ...where(x), reason: 'dup', why: `ظاهر على ${arr.length} أكسس — شغال فعلًا على ${label(db.devices[act.apId])}`, activeOn: { ...where(act), signal: act.signal } });
+    } else {
+      const x = arr[0];
+      if (x.inactiveMs != null && x.inactiveMs > S.idleSec * 1000) list.push({ ...x, ...where(x), reason: 'idle', why: `مفيش منه أي داتا من ${fmtDur(x.inactiveMs / 1000)}` });
+    }
+  }
+  list.sort((a, b) => (a.reason === 'dup' ? 0 : 1) - (b.reason === 'dup' ? 0 : 1) || (b.inactiveMs || 0) - (a.inactiveMs || 0));
+  db.stuck = { at: Date.now(), by, list, scanned: aps.length, clients: Object.keys(seen).filter(m => !apMacs.has(m)).length, errors };
+  stuckRun.running = false;
+  if (S.autoKick && list.length) { const r = await kickMany(list); addInbox('info', null, `اتفصل ${r.ok} عميل معلّق أوتوماتيك`, ''); }
+  saveDb();
+}
+function kickCmd(ifname, mac) {
+  if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac) || !/^[\w.-]+$/.test(ifname || '')) throw new Error('بيانات غلط');
+  return `ubus call hostapd.${ifname} del_client '{"addr":"${mac}","reason":5,"deauth":true,"ban_time":0}' >/dev/null 2>&1 || iw dev ${ifname} station del ${mac}; echo OK`;
+}
+// بيفصل كذا عميل — بيجمّعهم بالأكسس علشان يدخل على كل أكسس مرة واحدة
+async function kickMany(items) {
+  const byAp = {}; for (const it of items) { const d = db.devices[it.apId]; if (!d) continue; (byAp[it.apId] = byAp[it.apId] || []).push(it); }
+  let ok = 0, fail = 0; const errors = [];
+  await pool(Object.entries(byAp), 10, async ([apId, arr]) => {
+    try { await shellOn(db.devices[apId], arr.map(x => kickCmd(x.ifname, x.mac)).join('; '), 20000); ok += arr.length; }
+    catch (e) { fail += arr.length; errors.push(`${label(db.devices[apId])}: ${e.message}`); }
+  });
+  if (db.stuck?.list) { const k = new Set(items.map(x => x.apId + x.mac)); db.stuck.list = db.stuck.list.filter(x => !k.has(x.apId + x.mac)); saveDb(); }
+  return { ok, fail, errors };
+}
+
+/* ======================= فحص الأكسسات ======================= */
+const HEALTH_SH = `echo "UP=$(cut -d' ' -f1 /proc/uptime)"; echo "LOAD=$(cut -d' ' -f1 /proc/loadavg)"; awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{if(t)print "MEM="int(100-a*100/t)}' /proc/meminfo; n=0; c=0; for i in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do n=$((n+1)); c=$((c+$(iw dev $i station dump 2>/dev/null | grep -c ^Station))); done; echo "WIFI=$n"; echo "CLI=$c"; echo "LOOP=$(dmesg 2>/dev/null | grep -ciE 'own address as source|loop detected')"`;
+let apRun = { running: false, done: 0, total: 0 };
+const isApLike = d => ['openwrt', 'ddwrt', 'airos', 'realtek'].includes(d.family) && !d.paused;
+async function apCheck(by = 'manual') {
+  if (apRun.running) return;
+  const C = db.settings.apcheck; const aps = Object.values(db.devices).filter(isApLike);
+  apRun = { running: true, done: 0, total: aps.length };
+  const stuckBy = {}; for (const x of db.stuck?.list || []) stuckBy[x.apId] = (stuckBy[x.apId] || 0) + 1;
+  const day = Date.now() - 86400e3; const flaps = {}; for (const i of db.incidents) if (i.start > day) flaps[i.deviceId] = (flaps[i.deviceId] || 0) + 1;
+  const out = [];
+  await pool(aps, NATIVE() ? 10 : 20, async d => {
+    const P = []; const add = (lvl, t, fix) => P.push({ lvl, t, fix });
+    // من سجل المراقبة: آخر ساعة
+    const h = (db.history[d.id] || []).filter(x => x[0] > Date.now() - 3600e3);
+    const lost = h.filter(x => x[1] == null).length; const loss = h.length ? Math.round(100 * lost / h.length) : 0;
+    const rtts = h.map(x => x[1]).filter(x => x != null); const avg = rtts.length ? Math.round(rtts.reduce((a, b) => a + b, 0) / rtts.length) : null;
+    if (d.state === 'down') add('crit', 'واقع — مش بيرد خالص', 'none');
+    else if (d.state === 'affected') add('warn', `مش واصل بسبب ${label(db.devices[d.rootCause])} اللي قبله`, 'parent');
+    if (d.state === 'up' && loss >= C.lossPct) add(loss >= 30 ? 'crit' : 'warn', `بيفصل ويرجع — ضاع ${loss}% من الفحوصات آخر ساعة`, 'reboot');
+    if (d.state === 'up' && avg != null && avg > C.slowMs) add('warn', `بطيء في الرد — متوسط ${avg}ms`, 'reboot');
+    if ((flaps[d.id] || 0) >= C.flaps) add('warn', `وقع ${flaps[d.id]} مرات آخر 24 ساعة`, 'reboot');
+    if ((stuckBy[d.id] || 0) >= C.stuckPerAp) add('warn', `عليه ${stuckBy[d.id]} عميل معلّق`, 'kick');
+    let info = {};
+    if (d.state === 'up' && d.family !== 'realtek') {
+      try {
+        const txt = await shellOn(d, HEALTH_SH, 15000);
+        for (const l of txt.split('\n')) { const m = l.trim().match(/^(\w+)=(.*)$/); if (m) info[m[1]] = m[2]; }
+        const up = Number(info.UP) || 0, load = Number(info.LOAD) || 0, mem = Number(info.MEM) || 0, wifi = Number(info.WIFI), cli = Number(info.CLI) || 0;
+        d.uptime = Math.floor(up) || d.uptime; d.load = load; if (mem) d.mem = { ...(d.mem || {}), usedPct: mem }; d.clients = cli;
+        if (load > C.maxLoad) add('warn', `المعالج عليه حمل عالي (${load})`, 'reboot');
+        if (mem > C.maxMemPct) add(mem > 93 ? 'crit' : 'warn', `الرام ممتلئة ${mem}%`, 'reboot');
+        if (d.family === 'openwrt' && info.WIFI != null && wifi === 0) add('crit', 'الوايرلس مش شغال', 'wifi');
+        if (Number(info.LOOP) > 0) add('warn', `فيه علامات لوب في الكابلات (${info.LOOP})`, 'none');
+        if (up > C.oldDays * 86400) add('info', `شغال من ${Math.round(up / 86400)} يوم من غير ريستارت`, 'reboot');
+        d.authFail = false;
+      } catch (e) { if (authErr(e.message)) { d.authFail = true; add('warn', 'باسورد SSH غلط — ضيفه من الإعدادات ← اليوزرات', 'none'); } }
+    }
+    const rank = { crit: 3, warn: 2, info: 1 };
+    const sev = P.reduce((a, p) => Math.max(a, rank[p.lvl]), 0);
+    out.push({ id: d.id, name: label(d), ip: d.ip, family: d.family, state: d.state, siteId: d.siteId, loss, avg, uptime: d.uptime, load: d.load, mem: d.mem?.usedPct ?? null, clients: d.clients ?? null, stuck: stuckBy[d.id] || 0, problems: P, sev: ['ok', 'info', 'warn', 'crit'][sev], canReboot: d.state === 'up' && ACTIONS.reboot.families.includes(d.family), rootCause: d.rootCause || null });
+    apRun.done++;
+  });
+  out.sort((a, b) => ({ crit: 0, warn: 1, info: 2, ok: 3 }[a.sev] - { crit: 0, warn: 1, info: 2, ok: 3 }[b.sev]) || ipToInt(a.ip) - ipToInt(b.ip));
+  db.apcheck = { at: Date.now(), by, list: out };
+  apRun.running = false; saveDb();
+}
+
 /* ======================= الباك أب المشفّر ======================= */
 function exportData() { const x = structuredClone(db); x.sessions = {}; return x; }
 function packBackup(password) {
@@ -873,7 +992,7 @@ function summary() {
 app.get('/api/state', auth(), (req, res) => res.json({
   ok: true, version: VERSION, network: db.settings.networkName, lastTick, intervalSec: db.settings.intervalSec,
   devices: Object.values(db.devices).map(pubDevice), sites: db.sites, summary: summary(),
-  unread: db.inbox.filter(i => !i.read).length, lastAlertAt: db.inbox[0]?.at || 0, critUnread: db.inbox.filter(i => !i.read && i.lvl === 'crit').length, queuePending: db.queue.filter(q => q.status === 'pending').length,
+  stuckCount: db.stuck?.list?.length || 0, apProblems: (db.apcheck?.list || []).filter(x => x.sev === 'crit' || x.sev === 'warn').length, unread: db.inbox.filter(i => !i.read).length, lastAlertAt: db.inbox[0]?.at || 0, critUnread: db.inbox.filter(i => !i.read && i.lvl === 'crit').length, queuePending: db.queue.filter(q => q.status === 'pending').length,
   families: FAMILIES, roles: ROLES, actions: Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, v])), discovery: { running: disc.running, done: disc.done, total: disc.total },
   update: upd, jobsRunning: jobs.filter(j => j.running).length, user: { name: req.user.name, role: req.user.role },
 }));
@@ -969,6 +1088,16 @@ app.post('/api/ops/run', auth('operator'), async (req, res) => {
   const job = await runJob({ action, target, cmd, gapSec: Number(gapSec ?? 3), by: req.user.username });
   res.json({ ok: true, job: { id: job.id, total: job.total } });
 });
+app.get('/api/stuck', auth(), (req, res) => res.json({ ok: true, run: stuckRun, data: db.stuck || null, settings: db.settings.stuck }));
+app.post('/api/stuck/scan', auth('operator'), (req, res) => { stuckScan(req.user.username); res.json({ ok: true }); });
+app.post('/api/stuck/kick', auth('operator'), async (req, res) => {
+  const items = req.body.all ? (db.stuck?.list || []).filter(x => !req.body.reason || x.reason === req.body.reason) : (req.body.items || []);
+  if (!items.length) return res.json({ ok: false, error: 'مفيش عملاء معلّقين' });
+  const r = await kickMany(items); res.json({ ok: true, ...r });
+});
+app.post('/api/stuck/settings', auth('admin'), (req, res) => { const S = db.settings.stuck; const b = req.body; if (b.idleSec != null) S.idleSec = Math.max(30, Number(b.idleSec) || 300); if (b.autoEveryMin != null) S.autoEveryMin = Math.max(0, Number(b.autoEveryMin) || 0); if (b.autoKick != null) S.autoKick = !!b.autoKick; saveDb(); restartTimers(); res.json({ ok: true }); });
+app.get('/api/apcheck', auth(), (req, res) => res.json({ ok: true, run: apRun, data: db.apcheck || null, settings: db.settings.apcheck }));
+app.post('/api/apcheck/scan', auth('operator'), (req, res) => { apCheck(req.user.username); res.json({ ok: true }); });
 app.get('/api/ops/jobs', auth(), (req, res) => res.json({ ok: true, live: jobs, history: db.jobs.slice(0, 40) }));
 app.get('/api/schedules', auth(), (req, res) => res.json({ ok: true, list: db.schedules }));
 app.post('/api/schedules', auth('admin'), (req, res) => {
@@ -1064,12 +1193,13 @@ app.get('/api/update', auth(), (req, res) => res.json({ ok: true, version: VERSI
 app.post('/api/update', auth('admin'), async (req, res) => res.json({ ok: true, version: VERSION, ...(await checkUpdate(true)) }));
 
 /* ======================= التشغيل ======================= */
-let tMon = null, tTraffic = null, tSched = null, tQueue = null;
+let tStuck = null, tMon = null, tTraffic = null, tSched = null, tQueue = null;
 function restartTimers() {
   clearInterval(tMon); clearInterval(tTraffic); clearInterval(tSched); clearInterval(tQueue);
   tMon = setInterval(monitorTick, db.settings.intervalSec * 1000);
   tTraffic = setInterval(trafficTick, db.settings.trafficSec * 1000);
   tSched = setInterval(scheduleTick, 20000);
+  clearInterval(tStuck); const sm = db.settings.stuck.autoEveryMin; if (sm > 0) tStuck = setInterval(() => stuckScan('auto'), sm * 60e3);
   tQueue = setInterval(flushQueue, 15000);
 }
 function startEngine() { restartTimers(); setTimeout(monitorTick, 1200); setTimeout(trafficTick, 3000); }

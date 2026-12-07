@@ -141,7 +141,7 @@ async function logout() { await api('logout', {}); try { localStorage.removeItem
 
 /* ---------- الهيكل ---------- */
 const PAGES = [
-  ['home', '🏠', 'الرئيسية'], ['devices', '🖧', 'الأجهزة'], ['map', '🗺️', 'الخريطة'], ['discover', '🔍', 'الاكتشاف'],
+  ['home', '🏠', 'الرئيسية'], ['devices', '🖧', 'الأجهزة'], ['stuck', '🧲', 'الأجهزة المعلّقة'], ['apcheck', '🩺', 'فحص الأكسسات'], ['map', '🗺️', 'الخريطة'], ['discover', '🔍', 'الاكتشاف'],
   ['alerts', '🔔', 'التنبيهات'], ['traffic', '📈', 'الترافيك'], ['ops', '⚙️', 'التشغيل'], ['settings', '🛠️', 'الإعدادات'],
 ];
 const isOp = () => ME && (ME.role === 'admin' || ME.role === 'operator');
@@ -153,7 +153,7 @@ function go(p) { PAGE = p; location.hash = p; render(); }
 function updBadges() { document.querySelectorAll('[data-bd=alerts]').forEach(e => { e.textContent = ST.unread || ''; e.style.display = ST.unread ? '' : 'none'; }); }
 function render() {
   if (!ST) return;
-  const nav = cls => PAGES.map(([k, ic, t]) => `<button class="${cls} ${PAGE === k ? 'on' : ''}" onclick="go('${k}')"><span class="ic">${ic}</span>${t}${k === 'alerts' ? `<span class="bd" data-bd="alerts" style="${ST.unread ? '' : 'display:none'}">${ST.unread || ''}</span>` : ''}</button>`).join('');
+  const nav = cls => PAGES.map(([k, ic, t]) => `<button class="${cls} ${PAGE === k ? 'on' : ''}" onclick="go('${k}')"><span class="ic">${ic}</span>${t}${k === 'alerts' ? `<span class="bd" data-bd="alerts" style="${ST.unread ? '' : 'display:none'}">${ST.unread || ''}</span>` : ''}${k === 'stuck' && ST.stuckCount ? `<span class="bd" style="background:var(--aff)">${ST.stuckCount}</span>` : ''}${k === 'apcheck' && ST.apProblems ? `<span class="bd" style="background:var(--aff)">${ST.apProblems}</span>` : ''}</button>`).join('');
   $('#root').innerHTML = `<div class="app"><nav class="side"><div class="brand"><div class="logo">MS</div><div><b>M saeed Core</b><small>${esc(ST.network)}</small></div></div>${nav('nv')}
   <div class="sp"></div><button class="nv" onclick="toggleTheme()"><span class="ic">🌓</span>${document.documentElement.classList.contains('light') ? 'الوضع الداكن' : 'الوضع الفاتح'}</button>
   <div class="credit" style="margin-top:6px">المبرمج محمد سعيد<br><a href="https://wa.me/201123840671" target="_blank">01123840671</a></div></nav>
@@ -163,7 +163,7 @@ function render() {
 function head(title, extra = '') { const on = SND.get().on; return `<div class="top"><h1>${title}</h1>${extra}<button class="btn sm" id="sndBtn" onclick="SND.toggle()" title="الإشعارات الصوتية">${on ? (audioOk() ? '🔊' : '🔈 اضغط لتفعيل الصوت') : '🔇'}</button><button class="btn sm" onclick="toggleTheme()" title="الثيم">🌓</button></div>`; }
 function renderPage() {
   const el = $('#page'); if (!el) return;
-  const f = { home: pHome, devices: pDevices, map: pMap, discover: pDiscover, alerts: pAlerts, traffic: pTraffic, ops: pOps, settings: pSettings }[PAGE] || pHome;
+  const f = { home: pHome, devices: pDevices, stuck: pStuck, apcheck: pApcheck, map: pMap, discover: pDiscover, alerts: pAlerts, traffic: pTraffic, ops: pOps, settings: pSettings }[PAGE] || pHome;
   f(el);
 }
 const devById = id => ST.devices.find(d => d.id === id);
@@ -310,6 +310,64 @@ async function saveDev(id) {
   const b = { id: id || undefined, ip: $('#e_ip').value.trim(), name: $('#e_name').value.trim(), family: $('#e_fam').value, role: $('#e_role').value, siteId: $('#e_site').value, parentId: $('#e_par').value, tags: $('#e_tags').value, check: { type: $('#e_ct').value, port: $('#e_cp').value, path: $('#e_path').value }, lat: $('#e_lat').value, lng: $('#e_lng').value, user: $('#e_user').value, pass: $('#e_pass').value, notes: $('#e_notes').value, paused: $('#e_pz').checked };
   if ($('#e_api')) b.apiPort = Number($('#e_api').value) || 8728;
   if (await act('device', b, 'اتحفظ ✅')) { closeModal(); await loadState(); renderPage(); }
+}
+
+
+/* ---------- الأجهزة المعلّقة ---------- */
+let stT = null, STF = '';
+async function pStuck(el) {
+  const r = await api('stuck'); if (!r.ok) return;
+  const D = r.data || {}, L = (D.list || []).filter(x => !STF || x.reason === STF), run = r.run, S = r.settings;
+  const dup = (D.list || []).filter(x => x.reason === 'dup').length, idle = (D.list || []).filter(x => x.reason === 'idle').length;
+  el.innerHTML = head('الأجهزة المعلّقة', isOp() ? `<button class="btn p sm" ${run.running ? 'disabled' : ''} onclick="api('stuck/scan',{}).then(()=>pStuck($('#page')))">🔍 افحص دلوقتي</button>` : '') +
+  `<div class="card"><div class="muted sm">بيدخل على كل أكسس OpenWrt شغال ويقرا العملاء اللي عليه. <b>عميل معلّق</b> = موبايل ظاهر على أكتر من أكسس (الموبايل اتنقل والأكسس القديم لسه ماسكه)، أو عميل مفيش منه أي داتا من أكتر من ${Math.round(S.idleSec / 60)} دقيقة. الحل: فصله من الأكسس فيرجع يتصل صح.</div>
+  ${run.running ? `<div style="margin-top:10px"><div class="sm">بيفحص ${run.done} من ${run.total} أكسس…</div><div class="bar"><i style="width:${run.total ? 100 * run.done / run.total : 0}%"></i></div></div>` : D.at ? `<div class="sm muted" style="margin-top:8px">آخر فحص ${ago(D.at)} — ${D.scanned} أكسس · ${D.clients} عميل متصل${D.errors?.length ? ` · <span class="t-affected">${D.errors.length} أكسس مقدرش يدخل عليه</span>` : ''}</div>` : '<div class="sm" style="margin-top:8px">لسه مافحصتش — اضغط «افحص دلوقتي»</div>'}</div>
+  <div class="grid g6" style="margin-bottom:14px"><div class="stat" onclick="STF='';renderPage()"><div class="n t-affected">${(D.list || []).length}</div><div class="l">كل المعلّقين</div></div><div class="stat" onclick="STF='dup';renderPage()"><div class="n">${dup}</div><div class="l">ظاهر على أكتر من أكسس</div></div><div class="stat" onclick="STF='idle';renderPage()"><div class="n">${idle}</div><div class="l">مفيش منه داتا</div></div></div>
+  ${isOp() && (D.list || []).length ? `<div class="card" style="border-color:var(--gold)"><h3>🛠️ الحل</h3><div class="row"><button class="btn p" onclick="kickAll('')">⛔ فصل جميع المعلّقين (${(D.list || []).length})</button>${dup ? `<button class="btn" onclick="kickAll('dup')">فصل اللي ظاهرين على أكتر من أكسس بس (${dup})</button>` : ''}${idle ? `<button class="btn" onclick="kickAll('idle')">فصل اللي مفيش منهم داتا بس (${idle})</button>` : ''}</div><div class="xs muted" style="margin-top:8px">الفصل بيشيل العميل من الأكسس ده بس، والموبايل بيرجع يتصل لوحده بأقرب أكسس.</div></div>` : ''}
+  <div class="card" style="padding:6px"><div class="tw"><table><thead><tr><th>العميل (MAC)</th><th>معلّق على</th><th>السبب</th><th class="hide-m">الإشارة</th>${isOp() ? '<th></th>' : ''}</tr></thead><tbody>
+  ${L.map((x, i) => `<tr><td class="ltr">${x.mac}</td><td><b>${esc(x.apName)}</b> <span class="ltr xs muted">${x.apIp}</span><div class="xs muted">${esc(x.ssid || x.ifname || '')}</div></td><td class="sm ${x.reason === 'dup' ? 't-affected' : ''}">${esc(x.why)}</td><td class="hide-m ltr">${x.signal ?? '—'}</td>${isOp() ? `<td><button class="btn sm" onclick="kickOne(${(D.list || []).indexOf(x)})">فصل</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="5" class="muted">${D.at ? 'مفيش عملاء معلّقين ✅' : '—'}</td></tr>`}
+  </tbody></table></div></div>
+  ${D.errors?.length ? `<div class="card"><h3>أكسسات مقدرش يدخل عليها</h3>${D.errors.map(e => `<div class="sm" style="padding:3px 0"><b>${esc(e.name)}</b> <span class="ltr muted">${e.ip}</span> — ${esc(e.error)}</div>`).join('')}</div>` : ''}
+  ${isAdmin() ? `<div class="card"><h3>⚙️ إعدادات الفحص</h3><div class="fr"><div><label class="f">يتحسب معلّق لو مفيش داتا من (دقيقة)</label><input type="number" value="${Math.round(S.idleSec / 60)}" onchange="act('stuck/settings',{idleSec:this.value*60},'اتحفظ')"></div><div><label class="f">فحص أوتوماتيك كل (دقيقة) — 0 = لأ</label><input type="number" value="${S.autoEveryMin}" onchange="act('stuck/settings',{autoEveryMin:this.value},'اتحفظ')"></div></div><label class="row sm" style="margin-top:10px"><input type="checkbox" class="chk" ${S.autoKick ? 'checked' : ''} onchange="act('stuck/settings',{autoKick:this.checked},'اتحفظ')"> افصل المعلّقين أوتوماتيك بعد كل فحص</label></div>` : ''}`;
+  window._stuck = D.list || [];
+  clearTimeout(stT); if (run.running) stT = setTimeout(() => { if (PAGE === 'stuck' && !$('.modal')) pStuck($('#page')); }, 1500);
+}
+async function kickAll(reason) { const n = window._stuck.filter(x => !reason || x.reason === reason).length; if (!confirm(`تفصل ${n} عميل معلّق؟`)) return; toast('بيفصل…'); const r = await act('stuck/kick', { all: true, reason }); if (r) { toast(`✅ اتفصل ${r.ok}${r.fail ? ` — فشل ${r.fail}` : ''}`, 4000); if (r.errors?.length) console.log(r.errors); await loadState(); renderPage(); } }
+async function kickOne(i) { const x = window._stuck[i]; const r = await act('stuck/kick', { items: [x] }); if (r) { toast(r.ok ? '✅ اتفصل' : '❌ ' + (r.errors[0] || 'فشل')); await loadState(); renderPage(); } }
+
+/* ---------- فحص الأكسسات ---------- */
+let apT = null, APF = 'bad';
+const FIX = { reboot: ['⏻ ريستارت', 'reboot'], wifi: ['📡 شغّل الوايرلس', 'wifi'], kick: ['🧲 افصل المعلّقين', 'kick'] };
+async function pApcheck(el) {
+  const r = await api('apcheck'); if (!r.ok) return;
+  const D = r.data || {}, run = r.run, all = D.list || [];
+  const bad = all.filter(x => x.sev === 'crit' || x.sev === 'warn');
+  const L = APF === 'bad' ? bad : APF === 'info' ? all.filter(x => x.sev === 'info') : all;
+  const rebootable = bad.filter(x => x.canReboot && x.problems.some(p => p.fix === 'reboot' || p.fix === 'wifi'));
+  const allUp = all.filter(x => x.canReboot);
+  const LVC = { crit: 't-down', warn: 't-affected', info: 'muted' };
+  el.innerHTML = head('فحص الأكسسات', isOp() ? `<button class="btn p sm" ${run.running ? 'disabled' : ''} onclick="api('apcheck/scan',{}).then(()=>pApcheck($('#page')))">🩺 افحص الأكسسات</button>` : '') +
+  `<div class="card"><div class="muted sm">بيفحص كل أكسس: بيفصل ويرجع؟ بطيء؟ الرام والمعالج؟ الوايرلس شغال؟ عليه عملاء معلّقين؟ لوب في الكابلات؟ — ولكل مشكلة بيقولك الحل.</div>
+  ${run.running ? `<div style="margin-top:10px"><div class="sm">بيفحص ${run.done} من ${run.total}…</div><div class="bar"><i style="width:${run.total ? 100 * run.done / run.total : 0}%"></i></div></div>` : D.at ? `<div class="sm muted" style="margin-top:8px">آخر فحص ${ago(D.at)} — ${all.length} جهاز</div>` : '<div class="sm" style="margin-top:8px">لسه مافحصتش — اضغط «افحص الأكسسات»</div>'}</div>
+  <div class="grid g6" style="margin-bottom:14px"><div class="stat" onclick="APF='bad';renderPage()"><div class="n t-down">${bad.length}</div><div class="l">فيهم مشكلة</div></div><div class="stat" onclick="APF='info';renderPage()"><div class="n">${all.filter(x => x.sev === 'info').length}</div><div class="l">ملاحظات</div></div><div class="stat" onclick="APF='all';renderPage()"><div class="n t-up">${all.filter(x => x.sev === 'ok').length}</div><div class="l">سليمين</div></div></div>
+  ${isOp() && D.at ? `<div class="card" style="border-color:var(--gold)"><h3>🛠️ الحل</h3><div class="row">${rebootable.length ? `<button class="btn p" onclick="apBulk('bad')">⏻ ريستارت كل اللي فيهم مشكلة (${rebootable.length})</button>` : '<span class="sm t-up">مفيش أكسسات محتاجة ريستارت ✅</span>'}<button class="btn r" onclick="apBulk('all')">ريستارت جماعي لكل الأكسسات (${allUp.length})</button></div><div class="xs muted" style="margin-top:8px">الريستارت بيمشي من آخر السلسلة لأولها، علشان الأكسس اللي وراه مايتقطعش قبل ما يوصله الأمر.</div><div id="live"></div></div>` : ''}
+  <div class="list card">${L.map(x => `<div class="it" style="flex-wrap:wrap;align-items:flex-start;cursor:default"><span class="dot s-${x.state || 'unknown'}" style="margin-top:6px"></span><div class="sp"><b style="cursor:pointer" onclick="devModal('${x.id}')">${esc(x.name)}</b> <span class="ltr xs muted">${x.ip}</span><div class="xs muted">${[x.avg != null ? x.avg + 'ms' : '', x.loss ? 'فقد ' + x.loss + '%' : '', x.mem != null ? 'رام ' + x.mem + '%' : '', x.load != null ? 'حمل ' + x.load : '', x.clients != null ? x.clients + ' عميل' : '', x.uptime ? 'شغال ' + dur(x.uptime) : ''].filter(Boolean).join(' · ')}</div>
+   ${x.problems.map(p => `<div class="row sm" style="margin-top:6px"><span class="${LVC[p.lvl]}">${p.lvl === 'crit' ? '🔴' : p.lvl === 'warn' ? '🟠' : 'ℹ️'} ${esc(p.t)}</span>${p.fix === 'reboot' ? '<span class="xs muted">← الحل: ريستارت</span>' : ''}${isOp() && FIX[p.fix] && p.fix !== 'reboot' && (p.fix === 'kick' || x.canReboot) ? `<button class="btn sm" onclick="apFix('${x.id}','${p.fix}')">${FIX[p.fix][0]}</button>` : ''}${p.fix === 'parent' && x.rootCause ? `<button class="btn sm" onclick="devModal('${x.rootCause}')">افتح الجهاز اللي قبله</button>` : ''}</div>`).join('') || '<div class="sm t-up" style="margin-top:4px">✅ سليم</div>'}</div>
+   ${isOp() && x.canReboot ? `<button class="btn sm" onclick="apFix('${x.id}','reboot')">⏻ ريستارت</button>` : ''}</div>`).join('') || `<div class="muted">${D.at ? (APF === 'bad' ? 'مفيش أكسسات فيها مشكلة ✅' : 'مفيش') : '—'}</div>`}</div>`;
+  window._ap = all;
+  clearTimeout(apT); if (run.running) apT = setTimeout(() => { if (PAGE === 'apcheck' && !$('.modal')) pApcheck($('#page')); }, 1500);
+  if ($('#live')) liveJobs();
+}
+async function apFix(id, fix) {
+  const x = window._ap.find(a => a.id === id);
+  if (fix === 'kick') { const items = (await api('stuck')).data?.list?.filter(s => s.apId === id) || []; if (!items.length) return toast('مفيش معلّقين عليه دلوقتي'); const r = await act('stuck/kick', { items }); if (r) toast(`✅ اتفصل ${r.ok}`); return; }
+  if (fix === 'reboot' && !confirm(`ريستارت ${x.name}؟`)) return;
+  const r = await act('ops/run', { action: fix, target: { type: 'ids', value: [id] } }); if (r) { toast(fix === 'reboot' ? '⏻ اتبعت أمر الريستارت' : 'بيشغّل الوايرلس…'); liveJobs(); }
+}
+async function apBulk(kind) {
+  const all = window._ap; const list = kind === 'all' ? all.filter(x => x.canReboot) : all.filter(x => (x.sev === 'crit' || x.sev === 'warn') && x.canReboot && x.problems.some(p => p.fix === 'reboot' || p.fix === 'wifi'));
+  if (!list.length) return toast('مفيش أجهزة'); if (!confirm(`ريستارت ${list.length} أكسس؟\n${list.slice(0, 15).map(x => x.name).join('، ')}${list.length > 15 ? '…' : ''}`)) return;
+  const r = await act('ops/run', { action: 'reboot', target: { type: 'ids', value: list.map(x => x.id) }, gapSec: 3 }); if (r) { toast(`بدأ الريستارت على ${r.job.total} أكسس`); liveJobs(); }
 }
 
 /* ---------- الخريطة ---------- */
