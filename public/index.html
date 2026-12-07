@@ -598,16 +598,33 @@ R.restart = async () => {
    <div class="card"><h3>⚡ ريستارت لجهاز واحد</h3><div class="muted" style="margin-bottom:10px">«ريستارت الوايرلس» بيرجّع الواي فاي في ثواني من غير ما الأكسس يفصل، فاللي وراه مش بيتأثروا. «ريستارت كامل» هيقولك قبلها لو فيه أجهزة وراه.</div>
     <input class="in" placeholder="بحث…" oninput="document.querySelectorAll('#rsList tr').forEach(t=>t.style.display=t.textContent.toLowerCase().includes(this.value.toLowerCase())?'':'none')" style="margin-bottom:8px">
     <div class="tw" style="max-height:480px"><table style="min-width:0"><tbody id="rsList">${D.map(d=>`<tr><td><span class="dot ${d.online?'':'off'}"></span> ${esc(lbl(d))} <div class="sub">${esc(d.ip)}${kidsN(d.id)?` • وراه ${kidsN(d.id)}`:''}</div></td><td style="text-align:left"><button class="btn sm" onclick="doRestart('${esc(d.id)}','wifi')">وايرلس</button> <button class="btn sm d" onclick="doRestart('${esc(d.id)}','reboot')">كامل</button></td></tr>`).join('')}</tbody></table></div></div>
-   <div class="card"><h3>🌙 الريستارت الليلي</h3>
-    <label class="sw"><input type="checkbox" id="nEn" ${N.enabled?'checked':''}><i></i>تشغيل الريستارت الليلي</label>
-    <div class="row"><label class="f"><span>الساعة</span><input class="in" type="time" id="nTime" value="${esc(N.time)}"></label>
-    <label class="f"><span>النوع</span><select class="in" id="nMode"><option value="wifi" ${N.mode==='wifi'?'selected':''}>ريستارت الوايرلس بس</option><option value="reboot" ${N.mode==='reboot'?'selected':''}>ريستارت كامل</option></select></label></div>
+   <div class="card"><h3>🕒 الريستارت المجدول</h3>
+    <label class="sw"><input type="checkbox" id="nEn" ${N.enabled?'checked':''}><i></i>تشغيل الريستارت المجدول</label>
+    <label class="f"><span>المواعيد (الصبح وبالليل أو أي عدد مواعيد)</span></label>
+    <div id="nTimes" class="row" style="gap:6px;margin-bottom:8px">${(N.times||[]).map(t=>timeChip(t)).join('')}</div>
+    <div class="row" style="margin-bottom:10px"><input class="in" type="time" id="nNew" value="05:00"><button class="btn" onclick="addTime()">+ إضافة ميعاد</button></div>
+    <label class="f"><span>النوع</span><select class="in" id="nMode"><option value="wifi" ${N.mode==='wifi'?'selected':''}>ريستارت الوايرلس بس</option><option value="reboot" ${N.mode==='reboot'?'selected':''}>ريستارت كامل</option></select></label>
+    <label class="sw"><input type="checkbox" id="nScan" ${N.scanFirst!==false?'checked':''}><i></i>اعمل فحص الأول، وبعده الريستارت على طول</label>
+    <label class="sw"><input type="checkbox" id="nVer" ${N.verify!==false?'checked':''}><i></i>بعد الريستارت اتأكد إن كل الأجهزة رجعت، وابعتلي اللي مارجعش</label>
     <label class="f"><span>الأجهزة</span><select class="in" id="nScope" onchange="$('#nIds').classList.toggle('hidden',this.value!=='ids')"><option value="all" ${N.scope==='all'?'selected':''}>كل الأجهزة</option><option value="ids" ${N.scope==='ids'?'selected':''}>أجهزة مختارة</option></select></label>
     <div id="nIds" class="${N.scope==='ids'?'':'hidden'}" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin-bottom:10px">${D.map(d=>`<label class="sw" style="margin:4px 0"><input type="checkbox" value="${esc(d.id)}" ${N.ids.includes(d.id)?'checked':''}><i></i>${esc(lbl(d))} <span class="muted ltr">${esc(d.ip)}</span></label>`).join('')}</div>
     <div class="muted" style="margin-bottom:10px">الترتيب بيبدأ من آخر السلسلة لأولها، علشان الأكسس اللي قدام مايقطعش على اللي وراه وهو لسه بيستلم الأمر.</div>
-    <button class="btn p" onclick="saveNightly()">حفظ</button></div></div>`;
+    <div class="row"><button class="btn p" onclick="saveNightly()">حفظ</button><button class="btn" onclick="runNow()">اعمل فحص وريستارت دلوقتي</button></div>
+    <div id="rjob" style="margin-top:10px"></div></div></div>`;
+  pollJob();
 };
-async function saveNightly(){ const ids=[...document.querySelectorAll('#nIds input:checked')].map(x=>x.value); await api('settings',{nightly:{enabled:$('#nEn').checked,time:$('#nTime').value,mode:$('#nMode').value,scope:$('#nScope').value,ids}}); toast('اتحفظ ✅'); }
+const timeChip = t => `<span class="tag acc ltr" style="font-size:14px;padding:4px 10px" data-t="${esc(t)}">${esc(t)} <a style="cursor:pointer;margin-inline-start:6px" onclick="this.parentNode.remove()">✕</a></span>`;
+function addTime(){ const t=$('#nNew').value; if(!t) return; if([...document.querySelectorAll('#nTimes [data-t]')].some(x=>x.dataset.t===t)) return toast('الميعاد ده موجود'); $('#nTimes').insertAdjacentHTML('beforeend', timeChip(t)); }
+async function saveNightly(){ const ids=[...document.querySelectorAll('#nIds input:checked')].map(x=>x.value); const times=[...document.querySelectorAll('#nTimes [data-t]')].map(x=>x.dataset.t).sort();
+  if($('#nEn').checked && !times.length) return toast('ضيف ميعاد واحد على الأقل');
+  await api('settings',{nightly:{enabled:$('#nEn').checked,times,mode:$('#nMode').value,scope:$('#nScope').value,ids,scanFirst:$('#nScan').checked,verify:$('#nVer').checked}}); toast('اتحفظ ✅'); }
+async function runNow(){ if(!await ask(`هيعمل فحص للشبكة، وبعده ${$('#nMode').value==='reboot'?'ريستارت كامل':'ريستارت للوايرلس'} لكل الأجهزة المختارة على طول، من آخر السلسلة لأولها. تكمل؟`)) return;
+  await saveNightly(); const r = await api('restart/run-now',{}); if(!r.ok) return toast(r.error); toast('بدأ ✅'); pollJob(); }
+const STAGE = {scan:'🔍 بيفحص الشبكة…', restart:'⚡ بيعمل ريستارت…', verify:'⏳ مستني الأجهزة ترجع وبيتأكد…', done:'✅ خلص'};
+async function pollJob(){ if(PAGE!=='restart') return; const r = DEMO?{job:{running:false}}:await api('restart/job').catch(()=>null); const j=r?.job; const box=$('#rjob'); if(!box||!j) return;
+  if(!j.at){ box.innerHTML=''; return; }
+  box.innerHTML = `<div class="al ${j.running?'info':(j.missing?.length?'crit':'ok')}" style="display:block"><b>${STAGE[j.stage]||''}</b> ${j.total?`<span class="muted">(${j.done}/${j.total})</span>`:''}<div class="t">${j.running?'بدأ '+ago(j.at):'خلص '+ago(j.finishedAt)}</div>${!j.running&&j.missing?.length?`<pre>مارجعوش: ${esc(j.missing.join('، '))}</pre>`:''}</div>`;
+  if(j.running) setTimeout(pollJob, 3000); }
 
 /* ---------- الحماية ---------- */
 R.protect = async () => {
@@ -875,7 +892,7 @@ function mkMock(){
    {id:'a4',at:now-7000e3,lvl:'ok',kind:'up',deviceId:a,title:'شارع المدرسة رجع شغال ✅',body:'كان واقع من 3.3 د',ack:true}];
   const stuck=[{mac:'5c:aa:12:34:56:78',apId:a,ifname:'phy0-ap0',band:'2.4G',signal:-82,reason:'dup',reasonAr:'ظاهر على 2 أكسس في نفس الوقت',activeOn:b,seenOn:[{apId:b,name:'شارع المدرسة 2',ip:'192.168.15.4',ifname:'phy1-ap0',band:'5G',ssid:'M saeed 5G',signal:-58,inactiveMs:40,connected:900,active:true},{apId:a,name:'شارع المدرسة',ip:'192.168.15.3',ifname:'phy0-ap0',band:'2.4G',ssid:'M saeed',signal:-82,inactiveMs:610000,connected:4200,active:false}]},{mac:'5c:bb:99:10:20:30',apId:c,ifname:'phy1-ap0',band:'5G',signal:-80,reason:'idle',reasonAr:'مفيش أي داتا من 7.5 د'}];
   return {devs, alerts, stuck, settings:{networkName:'شبكة M saeed (عرض)', ranges:['192.168.15.2-254','192.168.90.2-254','192.168.40.2-254','192.168.60.0/24'], creds:[{user:'root',pass:'••••'}], intervalSec:120, weakSignal:-75, maxLoad:2.5, maxMemPct:88,
-    telegram:{enabled:true,token:'••••',chatId:'123456789',quietFrom:'00:00',quietTo:'07:00'}, mikrotik:{enabled:false,host:'10.0.0.1',port:8728,user:'',pass:''}, stuck:{idleSec:300,autoKick:false}, nightly:{enabled:true,time:'04:00',mode:'wifi',scope:'all',ids:[]},
+    telegram:{enabled:true,token:'••••',chatId:'123456789',quietFrom:'00:00',quietTo:'07:00'}, mikrotik:{enabled:false,host:'10.0.0.1',port:8728,user:'',pass:''}, stuck:{idleSec:300,autoKick:false}, nightly:{enabled:true,times:['05:00','17:00'],mode:'wifi',scope:'all',ids:[],scanFirst:true,verify:true},
     protect:{dhcpEnabled:true,dhcpEveryMin:10,allowedDhcp:['192.168.15.1'],loopEnabled:true}, report:{enabled:true,time:'08:00',bot:true}, apProfile:{ssid24:'M saeed',ssid5:'M saeed 5G',key:'',ageing:10,isolate:true,disassocLowAck:false,ch5:36,txpower:''}},
     users:[{id:1,username:'admin',name:'المبرمج محمد سعيد',role:'admin'},{id:2,username:'tech1',name:'فني الصيانة',role:'tech'}],
     customers:[{id:'MS-1A2B3C4D',name:'شبكة النور',phone:'010xxxxxxx',active:true,expires:'2027-03-01'},{id:'MS-99FF00AA',name:'شبكة الأمل',phone:'011xxxxxxx',active:false,expires:''}]};

@@ -1,10 +1,10 @@
 {
- "version": "1.2.2",
- "notes": "العميل المعلّق: عرض كل الأكسسات اللي العميل ظاهر عليها بالـ IP والإشارة وآخر داتا",
+ "version": "1.3.0",
+ "notes": "ريستارت مجدول بأكتر من ميعاد (الصبح وبالليل) + فحص قبل الريستارت + التأكد إن الأجهزة رجعت",
  "files": {
-  "server.js": "9b2d938fe09c7b4197bbe1f77884fc2dcebf7b9996e67f0a4f6131f4fe23d7f6",
-  "package.json": "69561f72cb18e95bbc9544482313047998cf51f813ca20ba9aba08b265fe90d4",
-  "public/index.html": "72c861f6f9ed94c37a8327af6bd6bc918249b4a9a6faec19318902a30d4257a0",
+  "server.js": "b2325fcdd146bd41a86d0d4b736602af18b43604e8ea93de80aa5c536fb051db",
+  "package.json": "905c3fda18845a7718918ebf451f9312d86c94b430f0ef6bc7f7709bab881d91",
+  "public/index.html": "c83b9806448680906d46595d1c28e81bc44d5dfd7909b9b08bf2f7daa25044cf",
   "public/manifest.json": "fe6d65d4d312dbc5746fbe81ca0feda04fef07f305147041ced1cee2c658c568",
   "public/icon.svg": "b81a574ab35a2ee970a12b73468c440f1edea1cb6b4d1469dc8e2b723d805195"
  }

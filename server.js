@@ -17,7 +17,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { Client } = require('ssh2');
 
-const VERSION = '1.2.2';
+const VERSION = '1.3.0';
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -65,7 +65,7 @@ const DEFAULT_DB = {
     telegram: { enabled: false, token: '', chatId: '', quietFrom: '', quietTo: '' },
     mikrotik: { enabled: false, host: '10.0.0.1', port: 8728, user: '', pass: '' },
     stuck: { idleSec: 300, autoKick: false },
-    nightly: { enabled: false, time: '04:00', mode: 'wifi', scope: 'all', ids: [] },
+    nightly: { enabled: false, times: ['05:00', '17:00'], mode: 'wifi', scope: 'all', ids: [], scanFirst: true, verify: true },
     protect: { dhcpEnabled: true, dhcpEveryMin: 10, allowedDhcp: [], loopEnabled: true },
     report: { enabled: true, time: '08:00', bot: true },
     apProfile: { ssid24: 'M saeed', ssid5: 'M saeed 5G', key: '', ageing: 10, isolate: true, disassocLowAck: false, ch5: 36, txpower: '' },
@@ -87,6 +87,7 @@ function loadDb() {
   for (const k of Object.keys(DEFAULT_DB.settings)) if (typeof DEFAULT_DB.settings[k] === 'object' && !Array.isArray(DEFAULT_DB.settings[k])) db.settings[k] = Object.assign(structuredClone(DEFAULT_DB.settings[k]), db.settings[k] || {});
   if (!db.installId) db.installId = 'MS-' + crypto.randomBytes(4).toString('hex').toUpperCase();
   db.stuck = db.stuck || []; db.dhcpSeen = db.dhcpSeen || {};
+  const N0 = db.settings.nightly; if (N0.time) { if (N0.enabled) N0.times = [N0.time]; delete N0.time; } if (!Array.isArray(N0.times)) N0.times = [];
   for (const k of ['users', 'alerts']) db[k] = db[k] || [];
   for (const k of ['devices', 'history']) db[k] = db[k] || {};
   if (!db.users.length) {
@@ -746,21 +747,49 @@ async function restartDevice(id, mode) {
   return execOn(id, cmd, 15000);
 }
 let lastNightly = '';
+var restartJob = { running: false, stage: '', done: 0, total: 0, at: 0, missing: [] };
+async function waitScan() { // يعمل فحص ويستناه يخلص
+  while (scanning) await new Promise(r => setTimeout(r, 1000));
+  await runScan();
+}
+async function runScheduledRestart(source) {
+  if (restartJob.running) return;
+  const N = db.settings.nightly;
+  restartJob = { running: true, stage: 'scan', done: 0, total: 0, at: Date.now(), missing: [], source };
+  const modeAr = N.mode === 'reboot' ? 'ريستارت كامل' : 'ريستارت الوايرلس';
+  try {
+    if (N.scanFirst !== false) await waitScan();
+    let devs = Object.values(db.devices).filter(d => d.online && !d.authFail);
+    if (N.scope === 'ids') devs = devs.filter(d => N.ids.includes(d.id));
+    const offBefore = Object.values(db.devices).filter(d => !d.online).map(label);
+    devs.sort((a, b) => depth(b) - depth(a)); // من آخر السلسلة لأولها
+    restartJob.stage = 'restart'; restartJob.total = devs.length;
+    const levels = [...new Set(devs.map(depth))];
+    for (const lv of levels) {
+      await pool(devs.filter(d => depth(d) === lv), 8, async d => { try { await restartDevice(d.id, N.mode); restartJob.done++; } catch {} });
+      await new Promise(r => setTimeout(r, N.mode === 'reboot' ? 5000 : 2000));
+    }
+    addAlert('info', null, 'nightly', `${source === 'manual' ? 'ريستارت يدوي' : 'الريستارت المجدول'} خلص (${modeAr})`,
+      `اتعمل لـ ${restartJob.done} من ${devs.length} جهاز${offBefore.length ? `\nكانوا واقعين قبل الريستارت: ${offBefore.slice(0, 15).join('، ')}` : ''}`);
+    if (N.verify !== false) { // نستنى الأجهزة ترجع ونتأكد
+      restartJob.stage = 'verify';
+      await new Promise(r => setTimeout(r, N.mode === 'reboot' ? 150000 : 45000));
+      await waitScan(); await new Promise(r => setTimeout(r, 30000)); await waitScan();
+      const ids = new Set(devs.map(d => d.id));
+      const missing = Object.values(db.devices).filter(d => ids.has(d.id) && !d.online);
+      restartJob.missing = missing.map(label);
+      if (missing.length) addAlert('crit', null, 'nightly', `بعد الريستارت: ${missing.length} جهاز مارجعوش 🔴`, missing.slice(0, 20).map(d => `• ${label(d)} — ${d.ip}`).join('\n'));
+      else addAlert('ok', null, 'nightly', `بعد الريستارت: كل الأجهزة رجعت ✅`, `${devs.length} جهاز شغالين`);
+    }
+  } catch (e) { addAlert('warn', null, 'nightly', 'الريستارت المجدول وقف', e.message); }
+  finally { restartJob.running = false; restartJob.stage = 'done'; restartJob.finishedAt = Date.now(); }
+}
 async function nightlyTick() {
   const N = db.settings.nightly; const now = new Date();
   const hm = now.toTimeString().slice(0, 5); const day = now.toDateString();
-  if (N.enabled && hm === N.time && lastNightly !== day) {
-    lastNightly = day;
-    let devs = Object.values(db.devices).filter(d => d.online && !d.authFail);
-    if (N.scope === 'ids') devs = devs.filter(d => N.ids.includes(d.id));
-    devs.sort((a, b) => depth(b) - depth(a)); // من آخر السلسلة لأولها
-    let ok = 0;
-    const levels = [...new Set(devs.map(depth))];
-    for (const lv of levels) {
-      await pool(devs.filter(d => depth(d) === lv), 8, async d => { try { await restartDevice(d.id, N.mode); ok++; } catch {} });
-      await new Promise(r => setTimeout(r, N.mode === 'reboot' ? 5000 : 2000));
-    }
-    addAlert('info', null, 'nightly', `الريستارت الليلي خلص`, `${N.mode === 'reboot' ? 'ريستارت كامل' : 'ريستارت الوايرلس'} لـ ${ok} جهاز`);
+  if (N.enabled && (N.times || []).includes(hm) && lastNightly !== day + hm) {
+    lastNightly = day + hm;
+    runScheduledRestart('schedule');
   }
   const R = db.settings.report;
   if (R.enabled && hm === R.time && lastReport !== day) { lastReport = day; sendTelegram(dailyReport()); }
@@ -909,6 +938,8 @@ app.post('/api/protect/allow', auth('admin'), (req, res) => { const s = String(r
 app.post('/api/protect/loop-fix', auth(), needLicense, async (req, res) => {
   try { res.json({ ok: true, ...(await loopFix(req.body.id, req.body.action, req.body.port)) }); } catch (e) { res.json({ ok: false, error: e.message }); }
 });
+app.get('/api/restart/job', auth(), (req, res) => res.json({ ok: true, job: restartJob }));
+app.post('/api/restart/run-now', auth('admin'), needLicense, (req, res) => { if (restartJob.running) return res.json({ ok: false, error: 'فيه ريستارت شغال دلوقتي' }); runScheduledRestart('manual'); res.json({ ok: true }); });
 app.post('/api/protect/clear-loop', auth(), (req, res) => { const d = db.devices[req.body.id]; if (d) d.loopAt = null; saveDb(); res.json({ ok: true }); });
 app.get('/api/report/preview', auth(), (req, res) => res.json({ ok: true, text: dailyReport() }));
 app.post('/api/report/send', auth('admin'), async (req, res) => res.json(await sendTelegram(dailyReport())));
