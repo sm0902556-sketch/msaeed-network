@@ -664,7 +664,16 @@ R.protect = async () => {
     <label class="sw"><input type="checkbox" id="pLoop" ${P.loopEnabled?'checked':''} onchange="api('settings',{protect:{loopEnabled:this.checked}})"><i></i>تشغيل كشف اللوب</label>
     ${r.upstream?upCard(r.upstream):''}
     ${(r.loops||[]).length? r.loops.map(l=>loopCard(l)).join('') : (r.upstream?'':'<div class="empty"><div class="big">✅</div>مفيش لوب ظاهر</div>')}</div>
-   <div class="card"><h3>🧬 الماكات المكررة</h3><div class="muted" style="margin-bottom:10px">لو فلاشة جهاز اتنسخت على جهاز تاني (باك أب Breed كامل مثلاً) الاتنين بيطلعوا بنفس الماك، والكيرنل بيكتب «own address as source» كأنه لوب وهو مش لوب. البرنامج بيقارن ماكات كل الأجهزة ويطلّعلك المكرر. سيب جهاز واحد على ماكه، واضغط «ظبّط الماك» جنب كل جهاز تاني لوحده: بياخد ماك جديد مستحيل يتكرر على كل الكروت (اللان والوان والوايرلس) ويعمل ريستارت. وبعدها «افتح الأكسس» علشان تراجع الماكات في Network ← Interfaces ← Devices.</div>
+   <div class="card" id="dupBox"><h3>🧬 الماكات المكررة <span class="sp"></span><button class="btn sm p" id="dupScanBtn" onclick="dupScan()">🔍 افحص الماكات دلوقتي</button></h3>
+    <div id="dupProg"></div>
+    <div class="muted" style="margin-bottom:10px">البرنامج بيقارن ماكات كل الأجهزة ببعض. لو جهازين طالعين بنفس الماك (غالباً السوفت اتنسخ من جهاز للتاني)، الكيرنل بيكتب «own address as source» كأنه لوب وهو مش لوب.</div>
+    <div class="muted" style="margin-bottom:10px">آخر فحص: ${ago(ST.lastScan)} — ${(r.dups||[]).length?`<b class="warn">لقى ${(r.dups||[]).length} مجموعة ماكات مكررة</b>`:'<b class="ok">مفيش ماكات مكررة</b>'}</div>
+    ${(r.dups||[]).length?`<details open style="margin-bottom:10px"><summary style="cursor:pointer;font-weight:700">🛠️ طريقة الحل</summary><ol style="margin:6px 0;padding-inline-start:22px;line-height:1.9">
+      <li>في كل مجموعة، <b>سيب جهاز واحد</b> على ماكه زي ما هو.</li>
+      <li>اضغط <b>«ظبّط الماك»</b> جنب كل جهاز تاني في نفس المجموعة. بياخد ماك جديد مستحيل يتكرر على كل الكروت، ويعمل ريستارت.</li>
+      <li>استنى دقيقتين. البرنامج بيتأكد إنه عمل ريستارت، وبعدين <b>بيعمل فحص جديد لوحده</b>.</li>
+      <li>لو الجهاز اختفى من القائمة يبقى اتحل ✅. لو لسه ظاهر، اضغط <b>«ريستارت»</b> جنبه، ولو فضل ظاهر افتح الأكسس وراجع الماكات في Interfaces ← Devices.</li>
+      <li>لو فيه ربط بالماك أو IP Binding على المايكروتك للجهاز ده، حدّثه بالماك الجديد.</li></ol></details>`:''}
     ${(r.dups||[]).length? r.dups.map(dupCard).join('') : '<div class="empty"><div class="big">✅</div>مفيش ماكات مكررة</div>'}</div>
    <div class="card"><h3>🛡️ DHCP الغريب <span class="sp"></span><button class="btn sm" onclick="dhcpNow(this)">افحص دلوقتي</button></h3>
     <div class="muted" style="margin-bottom:10px">من أكسس واحد في كل رينج، البرنامج بيطلب DHCP ويشوف مين بيرد. لو ردّ سيرفر مش في القائمة المسموحة يبعتلك تنبيه فوراً. اتأكد إن المايكروتك (أو سيرفرك) في القائمة.</div>
@@ -693,6 +702,21 @@ function upCard(u){
     <li>ماتقفلش بورت النت ⭐ في الأكسس، لأن ده بيفصله بس ومش بيحل اللوب</li></ul></details></div>`;
 }
 async function clearUp(){ await api('protect/clear-loop',{upstream:true}); R.protect(); }
+async function dupScan(){
+  const btn=$('#dupScanBtn'); if(btn){ btn.disabled=true; btn.textContent='بيفحص…'; }
+  await api('scan',{}); await new Promise(r=>setTimeout(r,800));
+  for(let i=0;i<300;i++){
+    let st; try{ st = await api('state'); }catch{ break; }
+    const p=$('#dupProg'); if(!p) return;
+    const t=st.scanProgress?.total||0, d=st.scanProgress?.done||0;
+    const phase = !st.scanning ? 'done' : (t && d<t ? 'find' : 'read');
+    const pct = phase==='done'?100 : phase==='find' ? Math.round(d/Math.max(1,t)*60) : 80;
+    p.innerHTML = `<div class="al info" style="display:block;margin-bottom:10px"><b>${phase==='find'?`🔍 بيدوّر على الأجهزة… ${d}/${t}`:phase==='read'?'📥 بيقرا ماكات كل جهاز ويقارنهم ببعض…':'✅ الفحص خلص'}</b><div class="bar" style="margin-top:8px"><i style="width:${pct}%"></i></div></div>`;
+    if(phase==='done'){ ST=st; await new Promise(r=>setTimeout(r,600)); return R.protect(); }
+    await new Promise(r=>setTimeout(r,1200));
+  }
+  R.protect();
+}
 function dupCard(c){
   return `<div class="al warn" style="display:block;margin-bottom:10px">
    <div class="row" style="align-items:flex-start"><div style="flex:3"><b>🧬 ${c.devices.length} أجهزة عليهم نفس الماك</b><div class="t">ده مش لوب في الكابلات — ماك الأجهزة دي متكرر</div></div>
