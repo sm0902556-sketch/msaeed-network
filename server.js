@@ -173,14 +173,14 @@ if [ -f /etc/openwrt_release ]; then echo "OS=openwrt";
  echo "##UPTIME"; cat /proc/uptime
  echo "##LOAD"; cat /proc/loadavg
  echo "##MEM"; grep -E 'MemTotal|MemAvailable' /proc/meminfo
- echo "##MACS"; for n in /sys/class/net/*; do echo "$(basename $n) $(cat $n/address 2>/dev/null)"; done
+ echo "##MACS"; for n in /sys/class/net/*; do echo "$(basename $n) $(cat $n/address 2>/dev/null) $(cat $n/operstate 2>/dev/null) $([ -e $n/brport ] && echo br || echo -)"; done
  echo "##LOOP"; dmesg 2>/dev/null | grep -iE "own address as source|loop detected|loop on port|storm|blocking state" | tail -25
  echo "##UPL"; gw=$(ip route 2>/dev/null | awk '/default/{print $3; exit}'); [ -z "$gw" ] && gw=$(uci -q get network.lan.gateway); [ -z "$gw" ] && gw=$(ip -4 addr show br-lan 2>/dev/null | awk '/inet /{split($2,a,"/"); split(a[1],b,"."); print b[1]"."b[2]"."b[3]".1"; exit}'); mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); if [ -z "$mac" ] && [ -n "$gw" ]; then ping -c1 -W1 $gw >/dev/null 2>&1; mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); fi; up=""; how=""; [ -n "$mac" ] && up=$(bridge fdb show br br-lan 2>/dev/null | grep -i "$mac" | grep -v self | awk '{print $3; exit}') && [ -n "$up" ] && how=gw; if [ -z "$up" ]; then up=$(bridge fdb show br br-lan 2>/dev/null | grep -v -e self -e permanent | awk '{print $3}' | sort | uniq -c | sort -rn | awk '{print $2; exit}'); how=fdb; fi; if [ -z "$up" ] && command -v brctl >/dev/null 2>&1; then pn=$(brctl showmacs br-lan 2>/dev/null | awk 'NR>1 && $3=="no"{print $1}' | sort | uniq -c | sort -rn | awk '{print $2; exit}'); for p in /sys/class/net/br-lan/brif/*; do [ "$(cat $p/port_no 2>/dev/null)" = "$(printf '0x%x' $pn 2>/dev/null)" ] && up=$(basename $p) && how=brctl; done; fi; if [ -z "$up" ]; then w=""; n=0; for p in /sys/class/net/br-lan/brif/*; do b=$(basename $p); case $b in phy*|wlan*|ath*|ra*|rai*) continue;; esac; [ "$(cat /sys/class/net/$b/operstate 2>/dev/null)" = up ] && { w=$b; n=$((n+1)); }; done; [ $n = 1 ] && up=$w && how=single; fi; echo "$up $how"
  echo "##WIFI"; for i in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do echo "@@IF $i"; iwinfo $i info 2>/dev/null; echo "@@ST"; iw dev $i station dump 2>/dev/null | grep -E '^Station|signal:|connected time|tx bitrate|rx bitrate|inactive time'; done
  echo "##END"
 elif command -v mca-status >/dev/null 2>&1; then echo "OS=airos";
  echo "##MCA"; mca-status 2>/dev/null
- echo "##MACS"; for n in /sys/class/net/*; do echo "$(basename $n) $(cat $n/address 2>/dev/null)"; done
+ echo "##MACS"; for n in /sys/class/net/*; do echo "$(basename $n) $(cat $n/address 2>/dev/null) $(cat $n/operstate 2>/dev/null) $([ -e $n/brport ] && echo br || echo -)"; done
  echo "##LOAD"; cat /proc/loadavg
  echo "##MEM"; grep -E 'MemTotal|MemFree|Cached' /proc/meminfo
  echo "##STA"; wstalist 2>/dev/null
@@ -191,7 +191,7 @@ elif command -v nvram >/dev/null 2>&1; then echo "OS=ddwrt";
  echo "##UPTIME"; cat /proc/uptime
  echo "##LOAD"; cat /proc/loadavg
  echo "##MEM"; grep -E 'MemTotal|MemFree' /proc/meminfo
- echo "##MACS"; for n in /sys/class/net/*; do echo "$(basename $n) $(cat $n/address 2>/dev/null)"; done
+ echo "##MACS"; for n in /sys/class/net/*; do echo "$(basename $n) $(cat $n/address 2>/dev/null) $(cat $n/operstate 2>/dev/null) $([ -e $n/brport ] && echo br || echo -)"; done
  echo "##WL"; for i in $(nvram get wl0_ifname) $(nvram get wl1_ifname); do echo "@@IF $i $(nvram get \${i}_ssid) $(nvram get \${i}_channel)"; wl -i $i assoclist 2>/dev/null | while read a m; do echo "STA $m $(wl -i $i rssi $m 2>/dev/null)"; done; done
  echo "##END"
 else echo "OS=linux"; cat /proc/sys/kernel/hostname; echo "##UPTIME"; cat /proc/uptime; echo "##LOAD"; cat /proc/loadavg; echo "##END"; fi
@@ -210,8 +210,8 @@ const normMac = m => String(m || '').toLowerCase().trim();
 function parseMacs(lines = []) {
   const res = [];
   for (const l of lines) {
-    const [n, m] = l.trim().split(/\s+/);
-    if (m && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(m) && m !== '00:00:00:00:00:00' && n !== 'lo') res.push({ ifname: n, mac: normMac(m) });
+    const [n, m, state, br] = l.trim().split(/\s+/);
+    if (m && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(m) && m !== '00:00:00:00:00:00' && n !== 'lo') res.push({ ifname: n, mac: normMac(m), state: state || null, br: br === 'br' ? true : br === '-' ? false : null });
   }
   return res;
 }
@@ -693,6 +693,8 @@ function dupClusters() {
    for (const f of d.ifaces || []) {
     if (!f.mac || SKIP_IF.test(f.ifname) || /^(00:00:00:00:00:00|ff:ff:ff:ff:ff:ff)$/.test(f.mac)) continue;
     if (dsa && /^eth\d+$/.test(f.ifname)) continue;
+    // كارت مش في البريدج ومفيهوش كابل (زي الـ WAN اللي مش مستخدم) مابيطلعش حاجة على الشبكة، فتكراره مش مشكلة
+    if (f.br === false && f.state && f.state !== 'up' && f.ifname !== 'br-lan') continue;
     const o = by[f.mac] = by[f.mac] || {}; (o[d.id] = o[d.id] || []).push(f.ifname);
    }
   }
