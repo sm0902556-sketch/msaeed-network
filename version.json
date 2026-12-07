@@ -1,11 +1,11 @@
 {
- "version": "1.4.11",
- "notes": "ظبّط الماك بيحاول 3 مرات لو الجهاز مابيردش + رسالة أوضح",
+ "version": "1.5.0",
+ "notes": "أداة «🔩 ماك البورده»: تغيير الماك الأصلي في factory مع نسخة احتياطية وتأكيد",
  "files": {
-  "server.js": "1a1eeca939a7136edac631ee3e3092a67b512aecea115103b149fa98cbe8f67a",
-  "package.json": "cdcd8a40f180f00004d58849aade727a6e1fc452435922dceb58c4dba67ca300",
-  "public/index.html": "b6af3bc14e094f133d109844b7fa70b34970875990437dbb59ad6dd40ff23c4d",
-  "public/engine.js": "4eef2904246ce1fec9c9d66e4711d37de649341e0b67e8c10a99008e6ce93efe",
+  "server.js": "24cfcff1f2ec9b79301399f802eb155aaeae1d9b52e1bc6367ca483b61299515",
+  "package.json": "aab8166a8869a172a96821a535ffd9138d35db280bad9b4d3e80da5cb2b040b9",
+  "public/index.html": "41a8075fbe698ffe7d213731c551b67a708d8283cfeeac130c762139a3a7a3d7",
+  "public/engine.js": "af4ddc95d76b6e41593d72d3dee5e469f2318dcdf50d5a7382bb8532f8948b84",
   "public/manifest.json": "fe6d65d4d312dbc5746fbe81ca0feda04fef07f305147041ced1cee2c658c568",
   "public/icon.svg": "b81a574ab35a2ee970a12b73468c440f1edea1cb6b4d1469dc8e2b723d805195"
  }

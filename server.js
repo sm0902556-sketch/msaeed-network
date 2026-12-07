@@ -1064,6 +1064,115 @@ app.get('/api/protect', auth(), needLicense, (req, res) => res.json({ ok: true, 
 app.post('/api/protect/newmac', auth(), needLicense, async (req, res) => {
   try { res.json(await newMac(req.body.id)); } catch (e) { res.json({ ok: false, error: e.message }); }
 });
+/* ======================= ماك البورده (factory) ======================= */
+// بيقرا جزء factory من الفلاشة، يحدد أماكن الماك فيه، ويكتب ماك جديد في الأماكن دي بس (بعد نسخة احتياطية + تأكيد)
+const BOARD_SCAN = `P=$(grep -iE '"(factory|art)"' /proc/mtd | head -1)
+N=$(echo "$P" | cut -d: -f1 | tr -dc 0-9)
+echo "##PART"; echo "$P"
+[ -n "$N" ] || { echo NO_FACTORY; exit 0; }
+echo "##FLAGS"; cat /sys/class/mtd/mtd$N/flags 2>/dev/null
+echo "##CELLS"; for r in $(find /proc/device-tree -name reg 2>/dev/null | grep -iE 'macaddr|mac-addr|mac@|eeprom@'); do a=$(dirname "$r"); b=$(dirname "$a"); c=$(dirname "$b"); echo "$r|$(cat $b/label 2>/dev/null)$(cat $c/label 2>/dev/null)|$(od -An -tx1 -v "$r" | tr -d ' \\n')"; done
+echo "##PROPS"; for r in $(find /proc/device-tree -name 'mtd-mac-address*' 2>/dev/null); do echo "$r|$(od -An -tx1 -v "$r" | tr -d ' \\n')"; done
+echo "##NET"; for i in /sys/class/net/*; do [ -f $i/address ] && echo "$(basename $i) $(cat $i/address)"; done
+echo "##MD5"; md5sum /dev/mtd$N | cut -c1-32
+echo "##HEX"; dd if=/dev/mtd$N bs=1024 count=256 2>/dev/null > /tmp/msn_f.bin; (od -An -tx1 -v /tmp/msn_f.bin 2>/dev/null || hexdump -v -e '1/1 "%02x"' /tmp/msn_f.bin) | tr -d ' \\n'; rm -f /tmp/msn_f.bin
+echo; echo "##END"`;
+const boardScans = {};
+const macOk = h => /^[0-9a-f]{12}$/.test(h) && h !== '000000000000' && h !== 'ffffffffffff' && !(parseInt(h.slice(0, 2), 16) & 1);
+const fmtMac = h => h.match(/../g).join(':');
+async function boardScan(id) {
+  const d = db.devices[id]; if (!d) throw new Error('الجهاز مش موجود');
+  if (d.os !== 'OpenWrt') throw new Error('الأداة دي لأجهزة OpenWrt بس');
+  const out = String(await execOn(id, BOARD_SCAN, 45000));
+  if (out.includes('NO_FACTORY')) throw new Error('مالقيتش جزء factory في الفلاشة بتاعة الجهاز ده');
+  const sec = n => (out.split('##' + n + '\n')[1] || '').split('\n##')[0].trim();
+  const part = sec('PART'); const m = part.match(/^mtd(\d+):\s*([0-9a-f]+)\s+([0-9a-f]+)\s+"([^"]+)"/i);
+  if (!m) throw new Error('مش قادر أقرا جدول الفلاشة');
+  const mtd = 'mtd' + m[1], size = parseInt(m[2], 16), name = m[4];
+  const flags = parseInt(sec('FLAGS') || '0', 16); const writable = !!(flags & 0x400);
+  const hex = sec('HEX').replace(/[^0-9a-f]/gi, '').toLowerCase(); const md5 = sec('MD5');
+  if (hex.length < 0x400 * 2) throw new Error('قراية factory ماكملتش');
+  const at = off => hex.slice(off * 2, off * 2 + 12);
+  const cells = new Map(); // offset → {kind, why}
+  for (const l of sec('CELLS').split('\n').filter(Boolean)) {
+    const [p, lab, v] = l.split('|'); if (!/factory|art/i.test(lab || '') || !v || v.length < 16) continue;
+    const off = parseInt(v.slice(0, 8), 16), len = parseInt(v.slice(8, 16), 16);
+    if (/eeprom/i.test(p)) cells.set(off + 4, { kind: 'wifi', why: 'eeprom ' + off.toString(16) });
+    else if (len === 6) cells.set(off, { kind: 'eth', why: 'DT ' + off.toString(16) });
+  }
+  for (const l of sec('PROPS').split('\n').filter(Boolean)) {
+    const v = l.split('|')[1] || ''; if (v.length >= 16) { const off = parseInt(v.slice(8, 16), 16); if (off < size) cells.set(off, { kind: 'eth', why: 'mtd-mac-address ' + off.toString(16) }); }
+  }
+  // راديو MediaTek: أول بايتين = رقم الشيب (03 76 = MT7603 ...)، والماك عند +4
+  for (const base of [0, 0x8000]) {
+    const id2 = hex.slice(base * 2 + 2, base * 2 + 4);
+    if ((id2 === '76' || id2 === '79') && macOk(at(base + 4)) && !cells.has(base + 4)) cells.set(base + 4, { kind: 'wifi', why: 'MT' + id2 + hex.slice(base * 2, base * 2 + 2) });
+  }
+  const others = new Map();
+  for (const x of Object.values(db.devices)) if (x.id !== id) for (const f of [{ mac: x.mac }, ...(x.ifaces || [])]) if (f.mac) others.set(f.mac.toLowerCase(), label(x));
+  const list = [...cells.entries()].sort((a, b) => a[0] - b[0]).map(([off, c]) => {
+    const h = at(off); return { off, hex: '0x' + off.toString(16), kind: c.kind, why: c.why, mac: macOk(h) ? fmtMac(h) : null, dupWith: macOk(h) ? others.get(fmtMac(h)) || null : null };
+  }).filter(c => c.mac);
+  if (!list.length) throw new Error('مالقيتش مكان الماك في factory للبورده دي — ابعت صورة للمبرمج');
+  // ماك جديد: نفس أول 3 بايت (الشركة) + 3 بايت عشوائي، ومن غير تداخل مع أي جهاز
+  const oui = list.find(c => c.kind === 'eth')?.mac.slice(0, 8) || list[0].mac.slice(0, 8);
+  const hx = n => n.toString(16).padStart(2, '0'); let nb, t = 0;
+  do { const r = crypto.randomBytes(3); nb = [hx(r[0]), hx(r[1]), hx(r[2] & 0xf0)]; if (++t > 50) throw new Error('مش قادر أعمل ماك جديد'); }
+  while ([...Array(16).keys()].some(k => others.has(`${oui}:${nb[0]}:${nb[1]}:${hx(parseInt(nb[2], 16) + k)}`)));
+  let e = 0, w = 2;
+  for (const c of list) { const k = c.kind === 'eth' ? Math.min(e++, 1) : w++; c.newMac = `${oui}:${nb[0]}:${nb[1]}:${hx(parseInt(nb[2], 16) + k)}`; }
+  boardScans[id] = { at: Date.now(), mtd, name, size, md5, hex, list };
+  const net = sec('NET').split('\n').filter(Boolean).map(l => { const [n, a] = l.split(' '); return { n, a }; }).filter(x => /^(br-lan|eth\d|lan\d|wan|wlan\d|phy\d)/.test(x.n));
+  return { ok: true, part: name, mtd, size, writable, list, net, hasOverride: net.some(x => /^8e:/.test(x.a)) };
+}
+async function boardWrite(id) {
+  const d = db.devices[id]; const s = boardScans[id];
+  if (!d || !s || Date.now() - s.at > 15 * 60e3) throw new Error('اعمل فحص الأول (الفحص القديم انتهى)');
+  // نسخة احتياطية عندنا قبل أي كتابة
+  try { fs.mkdirSync(BACKUP_DIR, { recursive: true }); fs.writeFileSync(path.join(BACKUP_DIR, `factory_${d.ip}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.bin`), Buffer.from(s.hex, 'hex')); } catch {}
+  const oct = mac => mac.split(':').map(b => '\\' + parseInt(b, 16).toString(8).padStart(3, '0')).join('');
+  const patch = s.list.map(c => `printf '${oct(c.newMac)}' | dd of=/tmp/msn_n.bin bs=1 seek=${c.off} conv=notrunc 2>/dev/null`).join('\n');
+  const cmd = `dd if=/dev/${s.mtd} of=/tmp/msn_o.bin 2>/dev/null
+[ "$(md5sum /tmp/msn_o.bin | cut -c1-32)" = "${s.md5}" ] || { echo CHANGED; exit 0; }
+cp /tmp/msn_o.bin /tmp/msn_n.bin
+${patch}
+cp /tmp/msn_o.bin /etc/msn-factory-backup.bin
+mtd -q write /tmp/msn_n.bin ${s.name} 2>&1 || echo MTD_FAIL
+dd if=/dev/${s.mtd} of=/tmp/msn_c.bin 2>/dev/null
+if [ "$(md5sum /tmp/msn_c.bin | cut -c1-32)" = "$(md5sum /tmp/msn_n.bin | cut -c1-32)" ]; then echo WRITE_OK
+ for o in $(uci show network | grep -E "\\.macaddr='8e:" | cut -d= -f1); do uci -q delete $o; done
+ for o in $(uci show wireless | grep -E "\\.macaddr='8e:" | cut -d= -f1); do uci -q delete $o; done
+ uci commit network; uci commit wireless
+ ${REBOOT_BG}
+elif [ "$(md5sum /tmp/msn_c.bin | cut -c1-32)" = "${s.md5}" ]; then echo NOT_WRITTEN
+else echo VERIFY_FAIL; fi
+rm -f /tmp/msn_o.bin /tmp/msn_n.bin /tmp/msn_c.bin`;
+  const out = String(await execOn(id, cmd, 60000));
+  if (out.includes('CHANGED')) throw new Error('محتوى factory اتغير من وقت الفحص — اعمل فحص تاني');
+  if (out.includes('NOT_WRITTEN') || out.includes('MTD_FAIL') && !out.includes('WRITE_OK')) throw new Error('جزء factory مقفول (read-only) في السوفت ده، ومحصلش أي تغيير. محتاج سوفت factory فيه مفتوح، أو تغيّره من Breed');
+  if (out.includes('VERIFY_FAIL')) { addAlert('crit', d, 'boardmac', `⚠ كتابة factory مش مظبوطة على ${label(d)}`, 'ماتعملش ريستارت للجهاز — رجّع النسخة الاحتياطية من زرار «رجّع الأصلي»'); throw new Error('الكتابة ماتأكدتش — ماتعملش ريستارت للجهاز، واضغط «رجّع الأصلي» دلوقتي'); }
+  if (!out.includes('WRITE_OK')) throw new Error(out.trim().slice(-300) || 'فشل');
+  d.macFixedAt = Date.now(); d.newMac = s.list[0].newMac; delete boardScans[id];
+  addAlert('info', d, 'boardmac', `ماك البورده اتغير لـ ${label(d)}`, `${d.ip} — ${s.list.map(c => `${c.hex}: ${c.mac} ← ${c.newMac}`).join('\n')}\nنسخة الأصل محفوظة في النسخ الاحتياطية وعلى الجهاز /etc/msn-factory-backup.bin`);
+  const go = () => (scanning ? setTimeout(go, 15000) : runScan()); setTimeout(go, 100000);
+  saveDb();
+  return { ok: true, list: s.list };
+}
+async function boardRestore(id) {
+  const d = db.devices[id]; if (!d) throw new Error('الجهاز مش موجود');
+  const out = String(await execOn(id, `[ -f /etc/msn-factory-backup.bin ] || { echo NO_BACKUP; exit 0; }
+P=$(grep -iE '"(factory|art)"' /proc/mtd | head -1); L=$(echo "$P" | cut -d'"' -f2); N=$(echo "$P" | cut -d: -f1 | tr -dc 0-9)
+mtd -q write /etc/msn-factory-backup.bin $L 2>&1
+dd if=/dev/mtd$N of=/tmp/msn_c.bin 2>/dev/null
+[ "$(md5sum /tmp/msn_c.bin | cut -c1-32)" = "$(md5sum /etc/msn-factory-backup.bin | cut -c1-32)" ] && echo RESTORE_OK; rm -f /tmp/msn_c.bin`, 60000));
+  if (out.includes('NO_BACKUP')) throw new Error('مفيش نسخة احتياطية على الجهاز ده');
+  if (!out.includes('RESTORE_OK')) throw new Error('الإرجاع ماتأكدش: ' + out.trim().slice(-200));
+  addAlert('info', d, 'boardmac', `رجعت factory الأصلي لـ ${label(d)}`, 'اعمل ريستارت للجهاز عشان يرجع للماك القديم');
+  return { ok: true };
+}
+app.post('/api/boardmac/scan', auth(), needLicense, async (req, res) => { try { res.json(await boardScan(req.body.id)); } catch (e) { res.json({ ok: false, error: e.message }); } });
+app.post('/api/boardmac/write', auth('admin'), needLicense, async (req, res) => { try { res.json(await boardWrite(req.body.id)); } catch (e) { res.json({ ok: false, error: e.message }); } });
+app.post('/api/boardmac/restore', auth('admin'), needLicense, async (req, res) => { try { res.json(await boardRestore(req.body.id)); } catch (e) { res.json({ ok: false, error: e.message }); } });
 app.post('/api/protect/dhcp-now', auth(), needLicense, async (req, res) => { await dhcpCheck(true); res.json({ ok: true, dhcp: db.dhcpSeen }); });
 app.post('/api/protect/allow', auth('admin'), (req, res) => { const s = String(req.body.server || ''); const A = db.settings.protect.allowedDhcp; if (req.body.remove) db.settings.protect.allowedDhcp = A.filter(x => x !== s); else if (s && !A.includes(s)) A.push(s); saveDb(); res.json({ ok: true }); });
 app.post('/api/protect/loop-fix', auth(), needLicense, async (req, res) => {

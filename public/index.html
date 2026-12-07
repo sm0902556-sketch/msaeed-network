@@ -473,7 +473,7 @@ async function openDev(id){
      <button class="btn sm" onclick="go('tools');setTimeout(()=>{termPick('${esc(id)}')},50)">ترمينال</button>
      <button class="btn sm" onclick="doRestart('${esc(id)}','wifi')">ريستارت وايرلس</button>
      <button class="btn sm d" onclick="doRestart('${esc(id)}','reboot')">ريستارت الجهاز</button>
-     ${d.os==='OpenWrt'&&d.online?`<button class="btn sm" onclick="newMacOne('${esc(id)}','${esc(lbl(d))}')">ظبّط الماك</button>`:''}
+     ${d.os==='OpenWrt'&&d.online?`<button class="btn sm" onclick="newMacOne('${esc(id)}','${esc(lbl(d))}')">ظبّط الماك</button><button class="btn sm" onclick="boardMac('${esc(id)}','${esc(lbl(d))}')">🔩 ماك البورده</button>`:''}
    </div>
    <div class="card" style="margin-bottom:12px"><div class="kv">
      <span>IP</span><b class="ltr">${esc(d.ip)}</b><span>MAC</span><b class="ltr">${esc(d.mac||'—')}</b>
@@ -512,6 +512,34 @@ async function saveDev(id){
   toast('اتحفظ ✅'); closeOv(); await refresh(); render(true);
 }
 async function delDev(id){ if(!await ask('تمسح الجهاز ده من اللوحة؟ (هيرجع لو اتلقى في الفحص الجاي)')) return; await api('device/delete',{id}); closeOv(); await refresh(); render(true); }
+function bmBox(html){ $('#askBox').innerHTML = `<div class="ov" style="z-index:80" onclick="if(event.target===this)this.parentNode.innerHTML=''"><div class="modal" style="max-width:560px;width:94vw;max-height:88vh;overflow:auto">${html}</div></div>`; }
+async function boardMac(id, name){
+  bmBox(`<h3 style="margin-top:0">🔩 ماك البورده — ${esc(name)}</h3><div class="muted">🔍 بقرا جزء factory من الفلاشة… (قراية بس، مفيش كتابة)</div>`);
+  const r = await api('boardmac/scan',{id}).catch(e=>({ok:false,error:e.message}));
+  if(!r.ok){ bmBox(`<h3 style="margin-top:0">🔩 ماك البورده — ${esc(name)}</h3><div class="warn">${esc(r.error)}</div><div class="row" style="margin-top:12px"><button class="btn" onclick="$('#askBox').innerHTML=''">قفل</button></div>`); return; }
+  const rows = r.list.map(c=>`<tr><td class="ltr">${esc(c.hex)}</td><td>${c.kind==='eth'?'كابل':'وايرلس'}</td><td class="ltr" style="font-size:12px;white-space:nowrap">${esc(c.mac)}<div style="color:var(--ok)">↓ ${esc(c.newMac)}</div>${c.dupWith?`<div class="crit" style="font-size:11px">مكرر مع ${esc(c.dupWith)}</div>`:''}</td></tr>`).join('');
+  bmBox(`<h3 style="margin-top:0">🔩 ماك البورده — ${esc(name)}</h3>
+   <div class="kv" style="margin-bottom:10px"><span>الجزء</span><b class="ltr">${esc(r.part)} (${esc(r.mtd)})</b><span>الحالة</span><b>${r.writable?'<span style="color:var(--ok)">مفتوح للكتابة ✅</span>':'<span class="crit">مقفول (read-only) 🔒</span>'}</b></div>
+   <div class="tw" style="box-shadow:none"><table style="min-width:0;width:100%"><thead><tr><th>المكان</th><th>بتاع إيه</th><th>الحالي ↓ الجديد</th></tr></thead><tbody>${rows}</tbody></table></div>
+   ${r.hasOverride?'<div class="info" style="margin-top:8px">• الجهاز عليه ماك من «ظبّط الماك» (8e:…) — هيتشال بعد الكتابة عشان الجهاز يشتغل بماك البورده الجديد</div>':''}
+   <div class="muted" style="margin:10px 0;font-size:12px">هيتكتب 6 بايت بس في كل مكان من دول. قبل الكتابة بتتاخد نسخة كاملة من factory (عندك في النسخ الاحتياطية + على الجهاز). بعد الكتابة بيقرا تاني يتأكد، وبعدين ريستارت. ماتفصلش كهربا الجهاز وقت الكتابة.</div>
+   ${r.writable?'':'<div class="warn">الجزء ده مقفول في السوفت الحالي — الكتابة غالباً مش هتنفع. لو جربت ومنفعتش مش هيحصل أي تغيير.</div>'}
+   <div class="row" style="margin-top:12px;gap:6px;flex-wrap:wrap">${ME.role==='admin'?`<button class="btn p" onclick="boardMacWrite('${esc(id)}','${esc(name)}')">✍️ اكتب في البورده</button><button class="btn" onclick="boardMacRestore('${esc(id)}','${esc(name)}')">↩️ رجّع الأصلي</button>`:'<span class="muted">الكتابة للأدمن بس</span>'}<button class="btn" onclick="$('#askBox').innerHTML=''">قفل</button></div>`);
+}
+async function boardMacWrite(id, name){
+  $('#askBox').innerHTML='';
+  if(!await ask(`تكتب الماك الجديد في بوردة ${name}؟\n\nده تغيير في الفلاشة نفسها (factory) وبيفضل حتى بعد Reset أو تفليش.\nالجهاز هيعمل ريستارت بعدها.\n\n${MAC_WARN}`)) return boardMac(id,name);
+  bmBox(`<h3 style="margin-top:0">🔩 ${esc(name)}</h3><div class="muted">✍️ بكتب وبتأكد… ماتقفلش البرنامج</div>`);
+  const r = await api('boardmac/write',{id}).catch(e=>({ok:false,error:e.message}));
+  if(r.ok){ $('#askBox').innerHTML=''; toast(`تم ✅ ماك البورده اتغير (${r.list.map(c=>c.newMac).join(' / ')}) — الجهاز بيعمل ريستارت، والبرنامج هيفحص بعد دقيقتين`, 10000); closeOv(); }
+  else bmBox(`<h3 style="margin-top:0">🔩 ${esc(name)}</h3><div class="warn" style="white-space:pre-wrap">${esc(r.error)}</div><div class="row" style="margin-top:12px"><button class="btn" onclick="boardMac('${esc(id)}','${esc(name)}')">فحص تاني</button><button class="btn" onclick="$('#askBox').innerHTML=''">قفل</button></div>`);
+}
+async function boardMacRestore(id, name){
+  $('#askBox').innerHTML='';
+  if(!await ask(`ترجّع factory الأصلي لـ ${name} من النسخة اللي على الجهاز؟`)) return boardMac(id,name);
+  const r = await api('boardmac/restore',{id}).catch(e=>({ok:false,error:e.message}));
+  toast(r.ok?'رجع الأصلي ✅ — اعمل ريستارت للجهاز':('مش هينفع: '+r.error), 8000);
+}
 function closeOv(){ $('#ovl').innerHTML=''; }
 async function doRestart(id, mode){
   const r = await api('restart', {id, mode});
@@ -997,6 +1025,9 @@ async function mockApi(path, body){
     stats:{total:D.length, online:on, offline:D.length-on, clients:D.reduce((a,d)=>a+(d.clients||0),0), health:Math.round(D.reduce((a,d)=>a+d.health,0)/D.length), alerts:MOCK.alerts.filter(a=>!a.ack&&a.lvl!=='ok').length, stuck:MOCK.stuck.length},
     devices:D, mikrotik:{name:'MikroTik-Core', cpu:12, uptime:'3w2d', ports:[{name:'ether1',running:true,rxMbps:310,txMbps:22},{name:'ether2',running:true,rxMbps:120,txMbps:9},{name:'ether3',running:false},{name:'sfp1',running:true,rxMbps:450,txMbps:40}]}, alerts:MOCK.alerts}; }
   if(path.startsWith('history')){ const rows=[]; for(let t=Date.now()-86400e3;t<Date.now();t+=1800e3) rows.push([t, Math.random()>.04?1:0, .3, 50, Math.round(10+Math.sin(t/7e6)*8+Math.random()*4), -65]); return {ok:true, rows}; }
+  if(path==='boardmac/scan') return {ok:true, part:'factory', mtd:'mtd2', size:65536, writable:true, hasOverride:true, list:[{hex:'0x4',kind:'wifi',why:'MT7603',mac:'20:28:18:aa:bb:01',newMac:'20:28:18:4c:1d:e2'},{hex:'0x8004',kind:'wifi',why:'MT7612',mac:'20:28:18:aa:bb:02',newMac:'20:28:18:4c:1d:e3'},{hex:'0xe000',kind:'eth',why:'DT e000',mac:'20:28:18:aa:bb:00',dupWith:'Tower-North',newMac:'20:28:18:4c:1d:e0'}]};
+  if(path==='boardmac/write') return {ok:true, list:[{newMac:'20:28:18:4c:1d:e0'}]};
+  if(path==='boardmac/restore') return {ok:true};
   if(path==='stuck') return {ok:true, list:MOCK.stuck};
   if(path==='stuck/kick'){ MOCK.stuck = body.all?[]:MOCK.stuck.filter(s=>s.mac!==body.mac); return {ok:true, results:[{ok:true}]}; }
   if(path==='protect/loop-fix'){ if(body.action==='inspect') return {ok:true, uplink:'lan1', ports:[{name:'lan1',state:'up',uplink:true},{name:'lan2',state:'up'},{name:'lan3',state:'up'},{name:'lan4',state:'down'}], suspects:['lan3'], log:['[ 812.21] br-lan: received packet on lan3 with own address as source address (addr:aa:bb:cc:00:00:04, vlan:0)','[ 812.90] br-lan: received packet on lan3 with own address as source address (addr:aa:bb:cc:00:00:04, vlan:0)']}; return {ok:true}; }
