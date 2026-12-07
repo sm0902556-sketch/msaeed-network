@@ -692,7 +692,8 @@ function upCard(u){
    <div class="row" style="align-items:flex-start"><div style="flex:3"><b>🔁 لوب قبل الأكسسات (مش فيها)</b><div class="t">الأكسسات دي بتستقبل باكتاتها راجعة عليها من <b>بورت النت ⭐</b>. السوفت بتاعك مش بيقفل بورت النت علشان الأكسس مايفصلش، فاللوب مكانه في حتة قبلها.</div></div>
     <button class="btn sm" onclick="clearUp()">اتحلت</button></div>
    <div style="margin:8px 0;font-weight:700">📍 ${esc(u.where)}</div>
-   <div class="tw" style="box-shadow:none"><table style="min-width:0"><thead><tr><th>الأكسس</th><th>IP</th><th>بورت النت</th><th>من</th></tr></thead><tbody>
+   <div class="muted" style="font-size:12px;margin-bottom:6px">القايمة دي بتتشال لوحدها لو مفيش رسايل لوب جديدة من نص ساعة، أو لو الجهاز اتظبط ماكه بعدها.</div>
+   <div class="tw" style="box-shadow:none"><table style="min-width:0"><thead><tr><th>الأكسس</th><th>IP</th><th>بورت النت</th><th>آخر رسالة لوب</th></tr></thead><tbody>
    ${u.list.map(x=>`<tr class="click" onclick="openDev('${esc(x.id)}')"><td>${esc(x.name)}</td><td class="ltr">${esc(x.ip)}</td><td><span class="tag ltr">⭐ ${esc(x.port)}</span></td><td>${ago(x.at)}</td></tr>`).join('')}
    </tbody></table></div>
    <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">🛠️ تعمل إيه</summary><ul style="margin:6px 0;padding-inline-start:20px;color:var(--mut)">

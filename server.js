@@ -760,6 +760,9 @@ function loopCheck() {
     const fresh = d.loopTs == null ? [] : lines.filter(l => dmesgTs(l) > d.loopTs);
     if (lines.length) d.loopTs = Math.max(d.loopTs || 0, ...lines.map(dmesgTs)); else if (d.loopTs == null) d.loopTs = 0;
     // تنبيه قديم كان على بورت النت → ده مش لوب في الأكسس نفسه
+    // اللوب اللي قبل الأكسس بيتشال لوحده: لو اتظبط الماك بعده، أو مفيش رسايل جديدة من نص ساعة
+    if (d.loopUp && ((d.macFixedAt && d.macFixedAt > d.loopUp.at) || Date.now() - d.loopUp.at > 30 * 60e3)) d.loopUp = null;
+    if (d.loopAt && d.macFixedAt && d.macFixedAt > d.loopAt) { d.loopAt = null; d.loopInfo = null; }
     if (d.loopInfo && d.uplink && d.loopInfo.ports?.length && d.loopInfo.ports.every(p => p === d.uplink)) { d.loopUp = { at: d.loopAt, lines: d.loopInfo.lines, port: d.uplink }; d.loopAt = null; d.loopInfo = null; }
     if (!fresh.length) continue;
     const ports = loopPorts(fresh);
@@ -1043,7 +1046,7 @@ app.post('/api/restart', auth(), needLicense, async (req, res) => {
   catch (e) { res.json({ ok: false, error: e.message }); }
 });
 app.get('/api/protect', auth(), needLicense, (req, res) => res.json({ ok: true, dhcp: db.dhcpSeen, loops: Object.values(db.devices).filter(d => d.loopAt).map(d => ({ id: d.id, name: label(d), ip: d.ip, at: d.loopAt, info: d.loopInfo || null, portDown: d.loopPortDown || null, os: d.os, uplink: d.uplink || null })),
-    upstream: (() => { const L = Object.values(db.devices).filter(d => d.loopUp && Date.now() - d.loopUp.at < 6 * 3600e3); return L.length ? { list: L.map(d => ({ id: d.id, name: label(d), ip: d.ip, port: d.loopUp.port, at: d.loopUp.at, lines: d.loopUp.lines })), where: loopSource(L) } : null; })(), settings: db.settings.protect, running: dhcpRunning, dups: dupClusters() }));
+    upstream: (() => { const L = Object.values(db.devices).filter(d => d.loopUp && Date.now() - d.loopUp.at < 30 * 60e3 && !(d.macFixedAt > d.loopUp.at)); return L.length ? { list: L.map(d => ({ id: d.id, name: label(d), ip: d.ip, port: d.loopUp.port, at: d.loopUp.at, lines: d.loopUp.lines })), where: loopSource(L) } : null; })(), settings: db.settings.protect, running: dhcpRunning, dups: dupClusters() }));
 app.post('/api/protect/newmac', auth(), needLicense, async (req, res) => {
   try { res.json(await newMac(req.body.id)); } catch (e) { res.json({ ok: false, error: e.message }); }
 });
