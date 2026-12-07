@@ -1259,7 +1259,7 @@ function newSession(res, u) {
   saveDb(); res.setHeader('Set-Cookie', `msc_s=${tok}; HttpOnly; Path=/; Max-Age=${30 * 86400}; SameSite=Lax`);
 }
 const defaultCreds = () => db.users.some(u => u.username === 'admin' && !u.disabled && checkPass('admin', u.pass));
-app.get('/api/hello', (req, res) => res.json({ ok: true, app: APP, version: VERSION, needsAdmin: !db.users.length, defaultLogin: defaultCreds(), credit: CREDIT, wa: '201123840671' }));
+app.get('/api/hello', (req, res) => res.json({ ok: true, app: APP, version: VERSION, needsAdmin: !db.users.length, defaultLogin: defaultCreds(), credit: CREDIT }));
 // أول تشغيل: الأدمن بيتعمل من المتصفح
 app.post('/api/setup', (req, res) => {
   if (db.users.length) return res.status(400).json({ ok: false, error: 'الأدمن متعمل بالفعل' });
