@@ -1123,4 +1123,4 @@ function startServer() {
   });
   srv.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `البورت ${PORT} مستخدم — البرنامج شغال بالفعل` : e.message); process.exit(e.code === 'EADDRINUSE' ? 3 : 1); });
 }
-module.exports = { dupClusters, newMac, lineMac, loopSource, loopCheck, loopPorts, app, programScript, chainAlerts, computeStuck, dailyReport, botCommand, parseCollect, expandRange, buildTopology, healthOf, db: () => db };
+module.exports = { runScan, restartTimer, nightlyTick, botLoop, checkLicense, getLic: () => lic, isOwner: () => OWNER, VERSION, dupClusters, newMac, lineMac, loopSource, loopCheck, loopPorts, app, programScript, chainAlerts, computeStuck, dailyReport, botCommand, parseCollect, expandRange, buildTopology, healthOf, db: () => db };

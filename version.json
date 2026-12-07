@@ -1,10 +1,11 @@
 {
- "version": "1.3.6",
- "notes": "التحديث بقى إجباري قبل الفتح + كل 10 دقايق، وشاشة «البرنامج بيتحدث»",
+ "version": "1.4.0",
+ "notes": "وضع «الموبايل لوحده»: نفس البرنامج بيشتغل جوه التطبيق من غير كمبيوتر",
  "files": {
-  "server.js": "c48d6bf0d1e20a153a27842c5f1c7607cbf21b93dad5f191e41c5baac8b26a0f",
-  "package.json": "1d05a66ba97d4e47bd489320feb6b8b57ac709f4e23aa8968321a15067a6bc71",
-  "public/index.html": "c36ddc471a2dd464d6f403b244d3e85648c86344c8c9f157e91449038f3155e2",
+  "server.js": "57c4ab5ac139d737237a24a00353ddc479e3ff3eaa3ce34003e2262414f5e763",
+  "package.json": "e1f5c039d23fde85ffb2c22d75e6a40cfc4a7b3cc14124be625efd8120e63d65",
+  "public/index.html": "f3fd4e4c1529a1d8556005bf1484d6fd934f93620a7bc3755219257d316671fd",
+  "public/engine.js": "417da9589cc816d7cbe98d8ab4cacabfb3ca1467876885e7cd2e1505caaabc0c",
   "public/manifest.json": "fe6d65d4d312dbc5746fbe81ca0feda04fef07f305147041ced1cee2c658c568",
   "public/icon.svg": "b81a574ab35a2ee970a12b73468c440f1edea1cb6b4d1469dc8e2b723d805195"
  }

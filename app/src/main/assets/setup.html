@@ -24,6 +24,11 @@ button.s{background:#1a2233;color:#e8ecf4;border:1px solid #252f45}
  <div class="c" style="margin-top:10px">بعد ما ينزل افتحه واضغط «تثبيت»، وبعدين افتح التطبيق تاني.</div>
 </div>
 
+<div id="vMode" style="display:none">
+ <p style="color:#e8ecf4;font-weight:700">اختار طريقة التشغيل</p>
+ <button onclick="MSN.setMode('local')">📱 على الموبايل لوحده<br><span style="font-size:12px;font-weight:400">الموبايل بيكلم الأكسسات بنفسه (على الشبكة أو بالـ VPN)</span></button>
+ <button class="s" onclick="showServer()">💻 الاتصال بالبرنامج على الكمبيوتر</button>
+</div>
 <div id="vSetup" style="display:none">
  <div class="e bad" id="err">مش قادر يوصل للكمبيوتر اللي عليه البرنامج.</div>
  <div class="e" id="msg"></div>
@@ -33,18 +38,21 @@ button.s{background:#1a2233;color:#e8ecf4;border:1px solid #252f45}
  <input id="s" placeholder="192.168.1.10" inputmode="url"></div>
  <button class="s" onclick="test()">اختبار الاتصال</button>
  <button onclick="go()">دخول</button>
+ <button class="s" onclick="MSN.setMode('local')" style="margin-top:14px">📱 أو شغّله على الموبايل لوحده</button>
 </div>
 <div class="c">برمجة المبرمج محمد سعيد — <a href="https://wa.me/201123840671">واتساب 01123840671</a><br><span id="ver"></span></div>
 </div><script>
 const q=new URLSearchParams(location.search), $=id=>document.getElementById(id);
 const mode=q.get('mode');
 try{ $('ver').textContent='نسخة التطبيق '+MSN.version(); }catch(e){}
-if(mode==='check'){ $('vCheck').style.display='block'; }
+if(mode==='check'){ $('vCheck').style.display='block'; if(q.get('t')==='www') document.querySelector('#vCheck p').textContent='بيشيّك على تحديث البرنامج…'; }
 else if(mode==='update'){ $('vUpd').style.display='block'; $('nv').textContent=q.get('v'); $('cv').textContent=q.get('cur'); }
+else if(!q.get('r') && !q.get('s') && !q.get('srv')) { $('vMode').style.display='block'; }
 else { $('vSetup').style.display='block';
   if(q.get('r')==='offline') $('err').style.display='block';
   if(q.get('s')) $('s').value=q.get('s').replace(/^https?:\/\//,'').replace(/:8080\/?$/,'').replace(/\/$/,'');
 }
+function showServer(){ $('vMode').style.display='none'; $('vSetup').style.display='block'; }
 function norm(v){ v=v.trim(); if(!v) return ''; if(!/^https?:\/\//.test(v)) v='http://'+v; if(!/:\d+/.test(v.replace(/^https?:\/\//,''))) v=v.replace(/\/$/,'')+':8080'; if(!v.endsWith('/')) v+='/'; return v; }
 function show(cls, html){ const m=$('msg'); m.className='e '+cls; m.innerHTML=html; m.style.display='block'; }
 function go(u){ u=u||norm($('s').value); if(!u) return show('bad','اكتب IP الكمبيوتر الأول'); MSN.setServer(u); }

@@ -250,10 +250,22 @@ const PAGES = [
 const BOTTOM = ['home','devices','tree','alerts','more'];
 
 /* ============ API ============ */
+// وضع الموبايل لوحده: البرنامج نفسه شغال جوه التطبيق (engine.js) بدل الكمبيوتر
+const LOCAL = !!(window.MSN && MSN.mode && MSN.mode() === 'local');
+function ck(){ try{ return localStorage.getItem('msn_ck') || ''; }catch{ return ''; } }
+async function http(path, body){ // بيرجع {status, json}
+  if(LOCAL){
+    const r = await MSNEngine.call(body !== undefined ? 'POST' : 'GET', '/api/' + path, body, ck());
+    if(r.setCookie){ try{ localStorage.setItem('msn_ck', String(r.setCookie).split(';')[0]); }catch{} }
+    return { status: r.status, json: r.body };
+  }
+  const r = await fetch('/api/' + path, body !== undefined ? {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body)} : {cache:'no-store'});
+  let j; try{ j = await r.json(); }catch{ j = {ok:false, error:'HTTP ' + r.status}; }
+  return { status: r.status, json: j };
+}
 async function api(path, body){
   if(DEMO) return mockApi(path, body);
-  const r = await fetch('/api/' + path, body !== undefined ? {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body)} : {});
-  let j; try{ j = await r.json(); }catch{ j = {ok:false, error:'HTTP ' + r.status}; }
+  const x = await http(path, body); const j = x.json; const r = { status: x.status };
   if(r.status === 401){ showLogin(); throw new Error('login'); }
   if(r.status === 402){ LIC = j.license; showLock(j.installId); throw new Error('license'); }
   return j;
@@ -278,9 +290,16 @@ const ROLE = {wan:'WAN',tx:'مرسل',rx:'طبق استقبال',rep:'ريبيت
 const LINK = {lan:'كابل',w5:'وايرلس 5G',w24:'وايرلس 2.4G'};
 
 /* ============ BOOT ============ */
+let engineP = null;
+function loadEngine(){ // بيحمّل محرك البرنامج جوه التطبيق ويشغّله
+  if(engineP) return engineP;
+  engineP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'engine.js'; sc.onload = () => { Promise.resolve(MSNEngine.start()).then(res, res); }; sc.onerror = () => rej(new Error('engine')); document.head.appendChild(sc); });
+  return engineP;
+}
 async function boot(){
   try{
-    const r = await fetch('/api/license'); const j = await r.json();
+    if(LOCAL){ await loadEngine(); }
+    const j = (await http('license')).json; if(!j || !j.installId) throw new Error('no server');
     LIC = j.license; window.INSTALL = j.installId; window.OWNER = j.owner;
   }catch{ DEMO = true; window.OWNER = true; LIC = {ok:true}; }
   applyTheme(localStorage.getItem('msn_theme') || 'dark');
@@ -292,7 +311,7 @@ async function boot(){
 function showLogin(){ $('#appView').classList.add('hidden'); $('#lockView').classList.add('hidden'); $('#loginView').classList.remove('hidden'); clearInterval(pollT); }
 async function doLogin(e){
   e.preventDefault(); $('#lerr').classList.add('hidden');
-  const r = await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:$('#lu').value,password:$('#lp').value})}).then(r=>r.json()).catch(()=>({ok:false,error:'السيرفر مش شغال'}));
+  const r = await http('login',{username:$('#lu').value,password:$('#lp').value}).then(x=>x.json).catch(()=>({ok:false,error:'السيرفر مش شغال'}));
   if(!r.ok){ $('#lerr').textContent=r.error; $('#lerr').classList.remove('hidden'); return; }
   $('#loginView').classList.add('hidden'); boot();
 }
@@ -313,8 +332,8 @@ function showLock(id){
     <div class="row" style="margin-top:8px"><input class="in ltr" id="ownKey" placeholder="كود المالك"><button class="btn p" onclick="ownerKey()">دخول</button></div></details>
    <div class="credit">المبرمج محمد سعيد — 01123840671</div></div>`;
 }
-async function ownerKey(){ const r = await fetch('/api/license/owner',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:$('#ownKey').value})}).then(r=>r.json()); if(r.ok){ location.reload(); } else toast(r.error); }
-async function recheck(){ const r = await fetch('/api/license/check',{method:'POST'}).then(r=>r.json()); LIC=r.license; if(LIC.ok){ $('#lockView').classList.add('hidden'); boot(); } else toast('لسه مش متفعّل'); }
+async function ownerKey(){ const r = (await http('license/owner',{key:$('#ownKey').value})).json; if(r.ok){ location.reload(); } else toast(r.error); }
+async function recheck(){ const r = (await http('license/check',{})).json; LIC=r.license; if(LIC.ok){ $('#lockView').classList.add('hidden'); boot(); } else toast('لسه مش متفعّل'); }
 function startApp(){
   $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden');
   buildNav(); go(location.hash.slice(1) || 'home'); refresh();
@@ -370,8 +389,8 @@ async function render(first){
   await R[PAGE](first);
 }
 R.more = () => { $('#page').innerHTML = `<div class="more">${visiblePages().filter(p=>p.id && !BOTTOM.includes(p.id)).map(p=>`<a onclick="go('${p.id}')"><svg class="ico"><use href="#i-${p.i}"/></svg>${p.t}</a>`).join('')}</div>
-  <div class="credit" style="margin-top:24px">M saeed Network ${esc(ST?.version||'')} — المبرمج محمد سعيد<br><a href="https://wa.me/201123840671" target="_blank">واتساب 01123840671</a>${DEMO?'':`<br><a onclick="logout()" style="cursor:pointer">تسجيل خروج</a>`}${window.MSN?`<br><a onclick="MSN.changeServer()" style="cursor:pointer">تغيير عنوان السيرفر</a>`:''}</div>`; };
-async function logout(){ await api('logout', {}); location.reload(); }
+  <div class="credit" style="margin-top:24px">M saeed Network ${esc(ST?.version||'')} — المبرمج محمد سعيد<br><a href="https://wa.me/201123840671" target="_blank">واتساب 01123840671</a>${DEMO?'':`<br><a onclick="logout()" style="cursor:pointer">تسجيل خروج</a>`}${window.MSN?`<br><a onclick="MSN.changeServer()" style="cursor:pointer">${LOCAL?'تغيير طريقة التشغيل (موبايل / كمبيوتر)':'تغيير عنوان السيرفر'}</a>`:''}${LOCAL?'<br><span class="muted">📱 شغال على الموبايل لوحده</span>':''}</div>`; };
+async function logout(){ await api('logout', {}); try{ localStorage.removeItem('msn_ck'); }catch{} location.reload(); }
 
 /* ---------- الرئيسية ---------- */
 R.home = () => {

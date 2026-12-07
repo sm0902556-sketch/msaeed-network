@@ -3,3 +3,5 @@ build/
 local.properties
 data/
 node_modules/
+app/src/main/assets/www/
+mobile/node_modules/

@@ -37,11 +37,13 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private WebView web;
     private SharedPreferences prefs;
+    private Native nat;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("msn", Context.MODE_PRIVATE);
+        nat = new Native(this);
         web = new WebView(this);
         web.setBackgroundColor(0xFF0A0D14);
         setContentView(web);
@@ -50,6 +52,8 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        s.setAllowFileAccess(true);
+        s.setAllowFileAccessFromFileURLs(true);
         CookieManager.getInstance().setAcceptCookie(true);
         web.addJavascriptInterface(new Bridge(), "MSN");
         web.setWebViewClient(new WebViewClient() {
@@ -66,7 +70,7 @@ public class MainActivity extends Activity {
             }
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) showSetup("offline");
+                if (r.isForMainFrame() && !"local".equals(prefs.getString("mode", ""))) showSetup("offline");
             }
         });
         // قبل الفتح: يشيّك على تحديث للتطبيق الأول
@@ -74,7 +78,7 @@ public class MainActivity extends Activity {
         new Thread(this::checkAppUpdate).start();
     }
 
-    static final String APP_VERSION = "1.1.0";
+    static final String APP_VERSION = "1.2.0";
     static int verNum(String v) { int n = 0; for (String p : v.replaceAll("[^0-9.]", "").split("\\.")) { try { n = n * 1000 + Integer.parseInt(p); } catch (Exception e) { n *= 1000; } } return n; }
 
     private void checkAppUpdate() {
@@ -96,11 +100,30 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> {
             if (nv != null && nu != null && verNum(nv) > verNum(APP_VERSION)) {
                 web.loadUrl("file:///android_asset/setup.html?mode=update&v=" + Uri.encode(nv) + "&u=" + Uri.encode(nu) + "&cur=" + APP_VERSION);
-            } else {
-                String server = prefs.getString("server", "");
-                if (server.isEmpty()) showSetup(""); else web.loadUrl(server);
-            }
+            } else route();
         });
+    }
+
+    // بعد التأكد من تحديث التطبيق: يفتح حسب الوضع (الموبايل لوحده / الكمبيوتر)
+    private void route() {
+        String mode = prefs.getString("mode", "");
+        if ("local".equals(mode)) {
+            web.loadUrl("file:///android_asset/setup.html?mode=check&t=www");
+            new Thread(() -> {
+                String bundled = bundledWww(), have = nat.wwwVersion();
+                String cur = (have != null && verNum(have) > verNum(bundled)) ? have : bundled;
+                nat.updateWww(cur); // قبل الفتح: ينزّل آخر نسخة من البرنامج
+                have = nat.wwwVersion();
+                final String url = (have != null && verNum(have) >= verNum(bundled)) ? "file://" + new java.io.File(nat.www, "index.html").getPath() : "file:///android_asset/www/index.html";
+                runOnUiThread(() -> web.loadUrl(url));
+            }).start();
+        } else if ("server".equals(mode) || !prefs.getString("server", "").isEmpty()) {
+            String server = prefs.getString("server", "");
+            if (server.isEmpty()) showSetup(""); else web.loadUrl(server);
+        } else showSetup("");
+    }
+    private String bundledWww() {
+        try { return new String(Native.readAll(getAssets().open("www/www.version")), "UTF-8").trim(); } catch (Exception e) { return "0.0.0"; }
     }
 
     private void showSetup(String reason) {
@@ -111,11 +134,34 @@ public class MainActivity extends Activity {
     class Bridge {
         @JavascriptInterface
         public void setServer(final String url) {
-            prefs.edit().putString("server", url).apply();
+            prefs.edit().putString("server", url).putString("mode", "server").apply();
             runOnUiThread(() -> web.loadUrl(url));
         }
         @JavascriptInterface
         public String server() { return prefs.getString("server", ""); }
+        @JavascriptInterface
+        public String mode() { return prefs.getString("mode", ""); }
+        @JavascriptInterface
+        public void setMode(final String m) { prefs.edit().putString("mode", m).apply(); runOnUiThread(MainActivity.this::route); }
+
+        /* ---- ملفات البرنامج ---- */
+        @JavascriptInterface public boolean fsExists(String p) { return nat.exists(p); }
+        @JavascriptInterface public String fsRead(String p) { return nat.read(p); }
+        @JavascriptInterface public void fsWrite(String p, String t) { nat.write(p, t); }
+        @JavascriptInterface public void fsRename(String a, String b) { nat.rename(a, b); }
+        @JavascriptInterface public void fsDelete(String p) { nat.delete(p); }
+        @JavascriptInterface public String fsList(String p) { return nat.list(p); }
+
+        /* ---- شبكة (بترجع النتيجة لـ __msnCb) ---- */
+        @JavascriptInterface public void tcpAsync(final String id, final String host, final int port, final int to) {
+            nat.pool.submit(() -> { try { nat.tcp(host, port, to); cb(id, true, ""); } catch (Exception e) { cb(id, false, String.valueOf(e.getMessage())); } });
+        }
+        @JavascriptInterface public void sshAsync(final String id, final String host, final String user, final String pass, final String cmd, final int to) {
+            nat.pool.submit(() -> { try { cb(id, true, nat.ssh(host, user, pass, cmd, to)); } catch (Exception e) { cb(id, false, String.valueOf(e.getMessage())); } });
+        }
+        @JavascriptInterface public void httpAsync(final String id, final String method, final String url, final String headers, final String body) {
+            nat.pool.submit(() -> { try { cb(id, true, Native.http(method, url, headers, body)); } catch (Exception e) { cb(id, false, String.valueOf(e.getMessage())); } });
+        }
         @JavascriptInterface
         public void changeServer() { runOnUiThread(() -> showSetup("")); }
         @JavascriptInterface
@@ -196,6 +242,11 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> web.evaluateJavascript(j, null));
             }).start();
         }
+    }
+
+    void cb(String id, boolean ok, String data) {
+        final String js = "window.__msnCb&&__msnCb(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(data == null ? "" : data) + ")";
+        runOnUiThread(() -> web.evaluateJavascript(js, null));
     }
 
     @Override
