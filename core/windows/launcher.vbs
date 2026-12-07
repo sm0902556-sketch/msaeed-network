@@ -1,4 +1,4 @@
-' M saeed Core - تشغيل البرنامج في الخلفية (M saeed 01123840671)
+' Abo Jaser Core - تشغيل البرنامج في الخلفية (M saeed 01123840671)
 ' لو البرنامج قفل (بعد تحديث أو استرجاع باك أب) بيرجّعه تاني لوحده
 Set sh = CreateObject("WScript.Shell")
 dir = CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName)

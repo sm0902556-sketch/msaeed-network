@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0f17">
-<title>M saeed Core</title>
+<title>Abo Jaser Core</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <style>
@@ -129,8 +129,8 @@ async function boot() {
   window._defLogin = !!h.defaultLogin;
   try { const m = await api('me'); if (m.ok) { ME = m.user; return start(); } } catch {}
 }
-const credit = () => `<div class="credit">M saeed Core ${esc(ST?.version || '')} — تصميم المهندس أبو جاسر<br><a href="https://wa.me/201016538850" target="_blank">واتساب 01016538850</a>${window.MSC ? `<br><a style="cursor:pointer" onclick="MSC.changeServer()">${LOCAL ? 'تغيير طريقة التشغيل' : 'تغيير عنوان الكمبيوتر'}</a>` : ''}</div>`;
-const loginHead = sub => `<div style="text-align:center;margin-bottom:14px"><div class="logo" style="margin:0 auto 10px;width:60px;height:60px;font-size:20px">MS</div><h2 style="margin:0;direction:ltr">M saeed Core</h2><div class="muted sm">${sub}</div></div>`;
+const credit = () => `<div class="credit">Abo Jaser Core ${esc(ST?.version || '')} — تصميم المهندس أبو جاسر<br><a href="https://wa.me/201016538850" target="_blank">واتساب 01016538850</a>${window.MSC ? `<br><a style="cursor:pointer" onclick="MSC.changeServer()">${LOCAL ? 'تغيير طريقة التشغيل' : 'تغيير عنوان الكمبيوتر'}</a>` : ''}</div>`;
+const loginHead = sub => `<div style="text-align:center;margin-bottom:14px"><div class="logo" style="margin:0 auto 10px;width:60px;height:60px;font-size:20px">AJ</div><h2 style="margin:0;direction:ltr">Abo Jaser Core</h2><div class="muted sm">${sub}</div></div>`;
 function showSetup() {
   $('#root').innerHTML = `<div class="login"><div class="card">${loginHead('أول تشغيل — اعمل حساب المدير')}
   <label class="f">اسم الشبكة</label><input id="nn" value="شبكة M saeed">
@@ -181,7 +181,7 @@ function render() {
   if (!ST) return;
   const side = NAV.map(([sec, items]) => `<div class="nsec">${sec}</div>` + items.filter(([k]) => !hidden(k)).map(([k, ic, t]) => `<button class="nv ${PAGE === k ? 'on' : ''}" onclick="go('${k}')"><span class="ic">${ic}</span>${t}${badge(k)}</button>`).join('')).join('');
   const bot = BOT.map(k => { const p = pageInfo(k); return `<button class="${PAGE === k ? 'on' : ''}" onclick="go('${k}')"><span class="ic">${p.ic}</span>${p.name.split(' ')[0]}${badge(k)}</button>`; }).join('') + `<button onclick="document.body.classList.add('drawer')"><span class="ic">☰</span>المزيد</button>`;
-  $('#root').innerHTML = `<div class="app"><nav class="side"><div class="brand"><div class="logo">MS</div><div><b>M saeed Core</b><small>${esc(ST.network)}</small></div></div>${side}
+  $('#root').innerHTML = `<div class="app"><nav class="side"><div class="brand"><div class="logo">AJ</div><div><b>Abo Jaser Core</b><small>${esc(ST.network)}</small></div></div>${side}
   <div class="nsec">الجهاز ده</div><button class="nv" id="sndSide" onclick="muteMenu()"><span class="ic">${isMuted() ? '🔇' : '🔊'}</span>${isMuted() ? muteText() : 'الصوت شغال'}</button><button class="nv" onclick="toggleTheme()"><span class="ic">🌓</span>${document.documentElement.classList.contains('light') ? 'الوضع الداكن' : 'الوضع الفاتح'}</button>
   <div class="credit" style="margin-top:10px">تصميم المهندس أبو جاسر<br><a href="https://wa.me/201016538850" target="_blank">01016538850</a></div></nav>
   <div class="backdrop" onclick="document.body.classList.remove('drawer')"></div><main id="page"></main></div><nav class="bot">${bot}</nav>`;
@@ -593,7 +593,7 @@ async function pWizard(el) {
     if (LOCAL && window.MSC && MSC.myIps) { try { sug = JSON.parse(MSC.myIps()).map(x => x.ip.replace(/\.\d+$/, '.2-254')); } catch {} }
     WZ = { name: r.networkName === 'شبكتي' ? '' : r.networkName, ranges: (r.ranges.length ? r.ranges : sug).join('\n'), sug };
   }
-  el.innerHTML = `<div style="max-width:760px;margin:0 auto"><div style="text-align:center;margin:10px 0 18px"><div class="logo" style="margin:0 auto 10px;width:64px;height:64px;font-size:22px">MS</div><h2 style="margin:0">أهلًا بيك في M saeed Core</h2><div class="muted">ظبّط البرنامج على شبكتك في دقيقة — وتقدر تغيّر كل حاجة بعدين من الإعدادات</div></div>
+  el.innerHTML = `<div style="max-width:760px;margin:0 auto"><div style="text-align:center;margin:10px 0 18px"><div class="logo" style="margin:0 auto 10px;width:64px;height:64px;font-size:22px">AJ</div><h2 style="margin:0">أهلًا بيك في Abo Jaser Core</h2><div class="muted">ظبّط البرنامج على شبكتك في دقيقة — وتقدر تغيّر كل حاجة بعدين من الإعدادات</div></div>
   <div class="card"><h3>1️⃣ اسم الشبكة</h3><input id="wz_n" value="${esc(WZ.name)}" placeholder="مثلاً: شبكة النور"></div>
   <div class="card"><h3>2️⃣ رينجات الأجهزة</h3><div class="muted sm">كل سطر رينج — زي <span class="ltr">192.168.1.2-254</span> أو <span class="ltr">192.168.90.0/24</span>. حطّينا لك رينج الكمبيوتر ده، ضيف رينجات الأكسسات بتاعتك.</div><textarea id="wz_r" style="margin-top:8px">${esc(WZ.ranges)}</textarea>${WZ.sug.length ? `<div class="xs muted" style="margin-top:4px">شبكات الجهاز ده: <span class="ltr">${WZ.sug.join(' · ')}</span></div>` : ''}</div>
   <div class="card"><h3>3️⃣ يوزرات الأجهزة</h3><div class="muted sm">علشان البرنامج يدخل على الأجهزة ويجيب بياناتها ويعمل ريستارت. سيب الباسورد فاضي لو الجهاز من غير باسورد. تقدر تضيف باسوردات تانية بعدين من الإعدادات ← اليوزرات.</div>
@@ -925,7 +925,7 @@ async function pSettings(el) {
     <div class="list" style="margin-top:8px">${b.files.slice(0, 30).map(f => `<div class="it"><span class="ltr sp xs">${esc(f.f)}</span><span class="xs muted">${Math.round(f.size / 1024)} KB</span><button class="btn sm" onclick="if(confirm('ترجّع النسخة دي؟'))act('backups/restore',{f:'${esc(f.f)}'},'اترجعت ✅').then(()=>setTimeout(boot,2500))">استرجاع</button></div>`).join('') || '<div class="muted">لسه مفيش</div>'}</div></div>`; }
   if (STAB === 'sound') soundUI(sb);
   if (STAB === 'about') { const u = ST.update || {}; const US = { idle: 'لسه ماشيّكش', checking: 'بيشيّك…', uptodate: '✅ عندك آخر نسخة', available: 'في نسخة جديدة', downloading: 'بينزّل…', restarting: 'اتحدث وبيعيد التشغيل…', error: 'مقدرش يشيّك' };
-    sb.innerHTML = `<div class="card" style="text-align:center"><div class="logo" style="margin:0 auto 10px;width:64px;height:64px;font-size:22px">MS</div><h2 style="margin:0;direction:ltr">M saeed Core</h2><div class="muted">نظام مراقبة الشبكة وتشغيل الأجهزة</div><div style="margin:10px 0">نسخة <b>${esc(ST.version)}</b>${LOCAL ? ' · 📱 شغال على الموبايل لوحده' : ''}</div>
+    sb.innerHTML = `<div class="card" style="text-align:center"><div class="logo" style="margin:0 auto 10px;width:64px;height:64px;font-size:22px">AJ</div><h2 style="margin:0;direction:ltr">Abo Jaser Core</h2><div class="muted">نظام مراقبة الشبكة وتشغيل الأجهزة</div><div style="margin:10px 0">نسخة <b>${esc(ST.version)}</b>${LOCAL ? ' · 📱 شغال على الموبايل لوحده' : ''}</div>
     ${!LOCAL ? `<div class="sm">${US[u.status] || ''} ${u.latest ? '· آخر نسخة ' + esc(u.latest) : ''} ${u.error ? '· ' + esc(u.error) : ''}</div>${isAdmin() ? `<button class="btn sm" style="margin-top:8px" onclick="act('update',{}).then(r=>{toast(r?US[r.status]||'':'');setTimeout(()=>location.reload(),r&&r.status==='restarting'?6000:800)})">🔄 شيّك على تحديث</button>` : ''}` : ''}
     <div style="margin-top:16px">تصميم <b>المهندس أبو جاسر</b><br><a href="https://wa.me/201016538850" target="_blank">واتساب 01016538850</a></div>
     <div class="row" style="justify-content:center;margin-top:14px"><button class="btn sm" onclick="toggleTheme()">🌓 الثيم</button>${window.MSC ? `<button class="btn sm" onclick="MSC.changeServer()">${LOCAL ? 'تغيير طريقة التشغيل' : 'تغيير عنوان الكمبيوتر'}</button>` : ''}<button class="btn sm r" onclick="logout()">تسجيل خروج</button></div></div>`; }

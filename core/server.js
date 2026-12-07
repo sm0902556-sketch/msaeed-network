@@ -1,5 +1,5 @@
 /*
- * M saeed Core — نظام مراقبة الشبكة وتشغيل الأجهزة
+ * Abo Jaser Core — نظام مراقبة الشبكة وتشغيل الأجهزة
  * M saeed — واتساب 01123840671
  *
  *  - اكتشاف الأجهزة: OpenWrt/LuCI · Realtek SDK · DD-WRT · Ubiquiti airOS · MikroTik RouterOS
@@ -19,7 +19,7 @@ const crypto = require('crypto');
 
 const VERSION = require('./package.json').version;
 const PORT = Number(process.env.PORT || 8585);
-const APP = 'M saeed Core';
+const APP = 'Abo Jaser Core';
 const CREDIT = 'تصميم المهندس أبو جاسر';
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -1208,7 +1208,7 @@ function packBackup(password) {
 }
 function unpackBackup(text, password) {
   let o; try { o = JSON.parse(text); } catch { throw new Error('الملف مش باك أب صحيح'); }
-  if (o.app !== 'msaeed-core') throw new Error('الملف ده مش من M saeed Core');
+  if (o.app !== 'msaeed-core') throw new Error('الملف ده مش من Abo Jaser Core');
   const key = crypto.scryptSync(String(password), Buffer.from(o.salt, 'base64'), 32);
   let x; try { x = JSON.parse(gcmDec(key, Buffer.from(o.data, 'base64')).toString('utf8')); } catch { throw new Error('كلمة سر الباك أب غلط'); }
   x.settings.creds = (x.settings.creds || []).map(c => ({ ...c, pass: enc(c.pass) }));

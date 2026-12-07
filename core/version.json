@@ -1,12 +1,12 @@
 {
- "version": "1.7.4",
- "notes": "رقم المهندس أبو جاسر",
+ "version": "1.7.5",
+ "notes": "اسم البرنامج: Abo Jaser Core",
  "files": {
-  "server.js": "e96213b9a5202779db0cf2c2211c5a508a9c720246223f2f29130e83ca69dcb2",
-  "package.json": "00dd8f56d99b94ce7613024589a7d095c1999e16118332f8541e34885b1fc818",
-  "public/index.html": "48f89a55a6302abd5c0a6090aa580ca07cdf45c4b41457ab018fe13a014576e8",
-  "public/engine.js": "6deec814cba03a933772730b471dfc501281915a45ed2498d6848380f05915fe",
-  "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
+  "server.js": "4e07551ac6e913c16b9eeca1ccc40cba3af45f22b6979471fde56de0430001bb",
+  "package.json": "b272d1458141112d326ff1c9ba46224c9322267bfdd5c29887df12d7dbf708ba",
+  "public/index.html": "b64cab12024b7a290f0733b5f4bf75185583c1c63295e799e1485e6e2fcb93bc",
+  "public/engine.js": "223d94f92faba1903d2e201daa28e57734cf2fe6f4f47ee240d132367f1700d7",
+  "public/manifest.json": "9dad41facf72d27368f19a8e16d3e4ac5dbc69817c5febc4065e365635660c31",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
 }

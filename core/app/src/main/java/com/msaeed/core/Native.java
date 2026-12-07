@@ -1,6 +1,6 @@
 package com.msaeed.core;
 
-// الحاجات اللي محرك M saeed Core (engine.js) محتاجها من الموبايل:
+// الحاجات اللي محرك Abo Jaser Core (engine.js) محتاجها من الموبايل:
 // ملفات، Ping، فحص بورت، HTTP، SSH، تلنت، RouterOS API، وتحديث الواجهة
 // M saeed — واتساب 01123840671
 

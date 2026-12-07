@@ -6,8 +6,8 @@ android {
         applicationId "com.msaeed.core"
         minSdk 26
         targetSdk 34
-        versionCode 6
-        versionName "1.7.4"
+        versionCode 7
+        versionName "1.7.5"
     }
     // توقيع ثابت من أسرار GitHub — بيتبني من ريبو amana-feed بمفتاح ثابت علشان كل APK جديد يتسطب فوق القديم
     def ks = file('msaeed-core.keystore')

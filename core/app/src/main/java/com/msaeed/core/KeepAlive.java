@@ -21,7 +21,7 @@ public class KeepAlive extends Service {
         PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, Alerts.CH_KEEP)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-            .setContentTitle("M saeed Core شغال")
+            .setContentTitle("Abo Jaser Core شغال")
             .setContentText("بيراقب الشبكة وهينبهك بالصوت لو جهاز وقع")
             .setOngoing(true).setContentIntent(pi).build();
         try {

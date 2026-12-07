@@ -1,10 +1,10 @@
-; M saeed Core — ملف التسطيب — M saeed 01123840671
+; Abo Jaser Core — ملف التسطيب — M saeed 01123840671
 #ifndef MyVer
   #define MyVer "1.0.0"
 #endif
 [Setup]
 AppId={{3B1F7C20-9D44-4E8B-A6C1-MSAEEDCORE01}
-AppName=M saeed Core
+AppName=Abo Jaser Core
 AppVersion={#MyVer}
 AppPublisher=M saeed - 01123840671
 AppPublisherURL=https://wa.me/201123840671
@@ -31,19 +31,25 @@ Source: "launcher.vbs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "open.vbs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 
+[InstallDelete]
+Type: files; Name: "{autodesktop}\M saeed Core.lnk"
+Type: files; Name: "{autoprograms}\M saeed Core.lnk"
+Type: files; Name: "{commonstartup}\M saeed Core.lnk"
+
 [Icons]
-Name: "{autodesktop}\M saeed Core"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\open.vbs"""; IconFilename: "{app}\icon.ico"
-Name: "{autoprograms}\M saeed Core"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\open.vbs"""; IconFilename: "{app}\icon.ico"
-Name: "{commonstartup}\M saeed Core"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\launcher.vbs"""; IconFilename: "{app}\icon.ico"
+Name: "{autodesktop}\Abo Jaser Core"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\open.vbs"""; IconFilename: "{app}\icon.ico"
+Name: "{autoprograms}\Abo Jaser Core"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\open.vbs"""; IconFilename: "{app}\icon.ico"
+Name: "{commonstartup}\Abo Jaser Core"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\launcher.vbs"""; IconFilename: "{app}\icon.ico"
 
 [Run]
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""M saeed Core"""; Flags: runhidden; StatusMsg: "Firewall..."
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""M saeed Core"" dir=in action=allow protocol=TCP localport=8585"; Flags: runhidden
-Filename: "{sys}\wscript.exe"; Parameters: """{app}\open.vbs"""; Description: "Open M saeed Core"; Flags: postinstall nowait shellexec runasoriginaluser
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""M saeed Core"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Abo Jaser Core"""; Flags: runhidden; StatusMsg: "Firewall..."
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Abo Jaser Core"" dir=in action=allow protocol=TCP localport=8585"; Flags: runhidden
+Filename: "{sys}\wscript.exe"; Parameters: """{app}\open.vbs"""; Description: "Open Abo Jaser Core"; Flags: postinstall nowait shellexec runasoriginaluser
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM msaeed-core.exe"; Flags: runhidden; RunOnceId: "kill"
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""M saeed Core"""; Flags: runhidden; RunOnceId: "fw"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Abo Jaser Core"""; Flags: runhidden; RunOnceId: "fw"
 
 [Code]
 procedure CurStepChanged(CurStep: TSetupStep);

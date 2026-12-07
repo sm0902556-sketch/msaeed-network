@@ -1,6 +1,6 @@
 package com.msaeed.core;
 
-// M saeed Core — تطبيق الموبايل
+// Abo Jaser Core — تطبيق الموبايل
 // M saeed — واتساب 01123840671
 
 import android.app.Activity;
@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
         new Thread(this::checkAppUpdate).start();
     }
 
-    static final String APP_VERSION = "1.7.4";
+    static final String APP_VERSION = "1.7.5";
     static int verNum(String v) { int n = 0; for (String p : v.replaceAll("[^0-9.]", "").split("\\.")) { try { n = n * 1000 + Integer.parseInt(p); } catch (Exception e) { n *= 1000; } } return n; }
 
     private void checkAppUpdate() {
@@ -254,7 +254,7 @@ public class MainActivity extends Activity {
                                 c.setConnectTimeout(1500); c.setReadTimeout(2000);
                                 BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()));
                                 StringBuilder sb = new StringBuilder(); String l; while ((l = r.readLine()) != null) sb.append(l);
-                                if (sb.toString().contains("msaeed") || sb.toString().contains("M saeed Core")) hits.add(host);
+                                if (sb.toString().contains("msaeed") || sb.toString().contains("Abo Jaser Core")) hits.add(host);
                             } catch (Exception e) { }
                         });
                     }
@@ -282,7 +282,7 @@ public class MainActivity extends Activity {
                     int code = c.getResponseCode();
                     BufferedReader r = new BufferedReader(new InputStreamReader(code < 400 ? c.getInputStream() : c.getErrorStream()));
                     StringBuilder sb = new StringBuilder(); String l; while ((l = r.readLine()) != null) sb.append(l);
-                    msg = sb.toString().contains("msaeed") || sb.toString().contains("M saeed Core") ? "ok" : (sb.toString().toLowerCase().contains("hotspot") || sb.toString().toLowerCase().contains("login") ? "hotspot" : "other");
+                    msg = sb.toString().contains("msaeed") || sb.toString().contains("Abo Jaser Core") ? "ok" : (sb.toString().toLowerCase().contains("hotspot") || sb.toString().toLowerCase().contains("login") ? "hotspot" : "other");
                 } catch (Exception e) { msg = "error"; }
                 final String j = "window.onTest('" + msg + "')";
                 runOnUiThread(() -> web.evaluateJavascript(j, null));
