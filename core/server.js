@@ -734,6 +734,17 @@ function resolveTarget(t = {}) {
 }
 // الأبعد في التسلسل الأول — علشان ريستارت جهاز مايقطعش اللي وراه قبل ما يوصلهم الأمر
 const depth = d => ancestors(d).length;
+
+// رسالة الخطأ بالعربي وسببها
+function errAr(m) {
+  m = String(m || '');
+  if (/All configured authentication|auth|password|denied|cannot log/i.test(m)) return 'الباسورد غلط — ضيف باسورد الجهاز ده في الإعدادات ← اليوزرات';
+  if (/ECONNREFUSED/.test(m)) return 'الجهاز بيرد بس SSH مقفول عليه (بورت 22)';
+  if (/EHOSTUNREACH|ENETUNREACH|No route/i.test(m)) return 'مفيش طريق للجهاز (مش واصل)';
+  if (/timeout|timed out|ETIMEDOUT/i.test(m)) return 'الجهاز مارادش في الوقت — غالبًا واقع أو مشغول';
+  if (/ECONNRESET|closed|not established/i.test(m)) return 'الاتصال اتقفل قبل ما يكمّل';
+  return m;
+}
 const jobs = [];
 // «أمر للكل مرة واحدة»: بيبعت للأجهزة كلها مع بعض أمر ريستارت متأجل، وكل جهاز بيأكد إنه خد الأمر،
 // وبعدها كلهم بيعملوا ريستارت في نفس اللحظة — فترتيب السلسلة مش مهم
@@ -747,6 +758,7 @@ async function runBroadcast({ ids, delaySec = 30, by = 'manual', name = 'ريس�
       const r = { id: d.id, name: label(d), ip: d.ip };
       const left = Math.max(2, Math.round((at - Date.now()) / 1000));
       try {
+        if (d.state === 'down' || d.state === 'affected') throw new Error(d.state === 'down' ? 'الجهاز واقع — مش هينفع يوصله الأمر' : 'مش واصل بسبب الجهاز اللي قبله');
         if (d.family === 'mikrotik') {
           const c = credList('mikrotik', d)[0]; if (!c) throw new Error('مفيش يوزر مايكروتك');
           await ros(d.ip, d.apiPort || 8728, c.user, c.pass, [['/system/identity/print']], 6); // نتأكد إن الدخول شغال
@@ -761,7 +773,7 @@ async function runBroadcast({ ids, delaySec = 30, by = 'manual', name = 'ريس�
           r.out = `خد الأمر — ريستارت بعد ${left} ثانية`;
         }
         r.ok = true; job.ok++;
-      } catch (e) { r.ok = false; r.out = e.message; job.fail++; }
+      } catch (e) { r.ok = false; r.out = errAr(e.message); job.fail++; }
       job.done++; job.results.push(r);
     });
     job.sentAt = Date.now();
@@ -783,7 +795,7 @@ async function runJob({ action, target, cmd, gapSec = 3, by = 'system', name }) 
     // الريستارت بالترتيب (من آخر السلسلة لأولها)، باقي الأوامر بالتوازي
     await pool(list, parallel, async d => {
       const r = { id: d.id, name: label(d), ip: d.ip };
-      try { r.out = await doAction(d, action, cmd); r.ok = true; job.ok++; } catch (e) { r.ok = false; r.out = e.message; job.fail++; }
+      try { if (action === 'reboot' && (d.state === 'down' || d.state === 'affected')) throw new Error(d.state === 'down' ? 'الجهاز واقع — مش هينفع يوصله الأمر' : 'مش واصل بسبب الجهاز اللي قبله'); r.out = await doAction(d, action, cmd); r.ok = true; job.ok++; } catch (e) { r.ok = false; r.out = errAr(e.message); job.fail++; }
       job.done++; job.results.push(r);
       if (action === 'reboot' && gapSec > 0 && job.done < list.length) await new Promise(res => setTimeout(res, gapSec * 1000));
     });
@@ -883,7 +895,7 @@ async function stuckScan(by = 'manual') {
         else if ((m = l.match(/tx bytes:\s*(\d+)/))) st.txB = Number(m[1]);
       }
       ap.clients = Object.values(seen).flat().filter(x => x.apId === ap.id).length;
-    } catch (e) { errors.push({ id: ap.id, name: label(ap), ip: ap.ip, error: e.message }); }
+    } catch (e) { errors.push({ id: ap.id, name: label(ap), ip: ap.ip, error: errAr(e.message) }); }
     stuckRun.done++;
   });
   const S = db.settings.stuck; const list = [];
@@ -915,7 +927,7 @@ async function kickMany(items) {
   let ok = 0, fail = 0; const errors = [];
   await pool(Object.entries(byAp), 10, async ([apId, arr]) => {
     try { await shellOn(db.devices[apId], arr.map(x => kickCmd(x.ifname, x.mac)).join('; '), 20000); ok += arr.length; }
-    catch (e) { fail += arr.length; errors.push(`${label(db.devices[apId])}: ${e.message}`); }
+    catch (e) { fail += arr.length; errors.push(`${label(db.devices[apId])}: ${errAr(e.message)}`); }
   });
   if (db.stuck?.list) { const k = new Set(items.map(x => x.apId + x.mac)); db.stuck.list = db.stuck.list.filter(x => !k.has(x.apId + x.mac)); saveDb(); }
   return { ok, fail, errors };
@@ -994,7 +1006,7 @@ async function l2Scan(by = 'manual') {
       const r = { up: Number((head.match(/UP=(\d+)/) || [])[1]) || 0, uplink: (head.match(/UPLINK=(\S+)/) || [])[1] || null, ifaces: [], log: log.split('\n').map(x => x.trim()).filter(isLoopLine) };
       for (const m of head.matchAll(/^IF (\S+) (\S+) (\S+) (\S+)$/gm)) r.ifaces.push({ ifname: m[1], mac: normMac(m[2]), state: m[3], br: m[4] === 'br' });
       res[d.id] = r; d.ifaces = r.ifaces.map(({ ifname, mac, state }) => ({ ifname, mac, state })); d.uplink = r.uplink; d.uptime = r.up;
-    } catch (e) { errors.push({ id: d.id, name: label(d), ip: d.ip, error: e.message }); }
+    } catch (e) { errors.push({ id: d.id, name: label(d), ip: d.ip, error: errAr(e.message) }); }
     l2Run.done++;
   });
   db.l2 = { at: Date.now(), by, res, errors, scanned: aps.length };

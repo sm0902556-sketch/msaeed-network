@@ -1,11 +1,11 @@
 {
- "version": "1.5.0",
- "notes": "ريستارت: أمر للكل مرة واحدة — كلهم ياخدوا الأمر وبعد 30 ثانية يعملوا ريستارت مع بعض",
+ "version": "1.5.1",
+ "notes": "سبب فشل الريستارت بقى بيظهر بالعربي، والجهاز الواقع بيتخطى",
  "files": {
-  "server.js": "68ddf292caa05a3e7498e788a5b919f31c34454db63e2f6ce19796ee22f7a25d",
-  "package.json": "845fe0ce0fbcd8ab083ba56aedacb315f65aafe925b590016653a876d064780d",
+  "server.js": "5fe7578542df1097e39739a9346d4a2bc7e40c60db21eb1c82173da6153e8c9a",
+  "package.json": "3c75ff73eebf18500fb16d80de7216fba168d18150e040640ac2ed9b959333fc",
   "public/index.html": "e9435204512bbd7036bde8c52c9b7e7e99901493625974fb41325ca32d108ab0",
-  "public/engine.js": "a17ab4970f6f342c0554ec1e391d659262fc48b198337c67e5854b7041cc0825",
+  "public/engine.js": "596e22fd98f86c469c59447ee77fc16a65e45575ad9bb5183c11eea3ffacce81",
   "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
