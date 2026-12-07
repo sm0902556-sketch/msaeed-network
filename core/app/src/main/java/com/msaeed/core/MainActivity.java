@@ -102,13 +102,13 @@ public class MainActivity extends Activity {
         new Thread(this::checkAppUpdate).start();
     }
 
-    static final String APP_VERSION = "1.5.0";
+    static final String APP_VERSION = "1.7.4";
     static int verNum(String v) { int n = 0; for (String p : v.replaceAll("[^0-9.]", "").split("\\.")) { try { n = n * 1000 + Integer.parseInt(p); } catch (Exception e) { n *= 1000; } } return n; }
 
     private void checkAppUpdate() {
         String newVer = null, url = null;
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/sm0902556-sketch/msaeed-network/releases/tags/core-apk-latest").openConnection();
+            HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/sm0902556-sketch/amana-feed/releases/tags/core-apk-latest").openConnection();
             c.setConnectTimeout(6000); c.setReadTimeout(8000); c.setRequestProperty("User-Agent", "msaeed-core-app");
             BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()));
             StringBuilder sb = new StringBuilder(); String l; while ((l = r.readLine()) != null) sb.append(l);

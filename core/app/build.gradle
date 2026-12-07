@@ -6,17 +6,17 @@ android {
         applicationId "com.msaeed.core"
         minSdk 26
         targetSdk 34
-        versionCode 5
-        versionName "1.5.0"
+        versionCode 6
+        versionName "1.7.4"
     }
-    // توقيع ثابت من أسرار GitHub (CORE_KEYSTORE_B64 + CORE_KS_PASS) علشان كل APK جديد يتسطب فوق القديم
+    // توقيع ثابت من أسرار GitHub — بيتبني من ريبو amana-feed بمفتاح ثابت علشان كل APK جديد يتسطب فوق القديم
     def ks = file('msaeed-core.keystore')
     signingConfigs {
         msaeed {
             if (ks.exists()) {
                 storeFile ks
                 storePassword System.getenv('CORE_KS_PASS')
-                keyAlias 'msaeedcore'
+                keyAlias (System.getenv('CORE_KS_ALIAS') ?: 'msaeedcore')
                 keyPassword System.getenv('CORE_KS_PASS')
             }
         }
