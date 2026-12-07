@@ -141,7 +141,7 @@ async function logout() { await api('logout', {}); try { localStorage.removeItem
 
 /* ---------- الهيكل ---------- */
 const PAGES = [
-  ['home', '🏠', 'الرئيسية'], ['devices', '🖧', 'الأجهزة'], ['stuck', '🧲', 'الأجهزة المعلّقة'], ['apcheck', '🩺', 'فحص الأكسسات'], ['map', '🗺️', 'الخريطة'], ['discover', '🔍', 'الاكتشاف'],
+  ['home', '🏠', 'الرئيسية'], ['devices', '🖧', 'الأجهزة'], ['stuck', '🧲', 'الأجهزة المعلّقة'], ['apcheck', '🩺', 'فحص الأكسسات'], ['loop', '🔁', 'كشف اللوب'], ['dupmac', '🧬', 'الماكات المكررة'], ['map', '🗺️', 'الخريطة'], ['discover', '🔍', 'الاكتشاف'],
   ['alerts', '🔔', 'التنبيهات'], ['traffic', '📈', 'الترافيك'], ['ops', '⚙️', 'التشغيل'], ['settings', '🛠️', 'الإعدادات'],
 ];
 const isOp = () => ME && (ME.role === 'admin' || ME.role === 'operator');
@@ -155,7 +155,7 @@ function go(p) { PAGE = p; location.hash = p; render(); }
 function updBadges() { document.querySelectorAll('[data-bd=alerts]').forEach(e => { e.textContent = ST.unread || ''; e.style.display = ST.unread ? '' : 'none'; }); }
 function render() {
   if (!ST) return;
-  const nav = cls => PAGES.map(([k, ic, t]) => `<button class="${cls} ${PAGE === k ? 'on' : ''}" onclick="go('${k}')"><span class="ic">${ic}</span>${t}${k === 'alerts' ? `<span class="bd" data-bd="alerts" style="${ST.unread ? '' : 'display:none'}">${ST.unread || ''}</span>` : ''}${k === 'stuck' && ST.stuckCount ? `<span class="bd" style="background:var(--aff)">${ST.stuckCount}</span>` : ''}${k === 'apcheck' && ST.apProblems ? `<span class="bd" style="background:var(--aff)">${ST.apProblems}</span>` : ''}</button>`).join('');
+  const nav = cls => PAGES.map(([k, ic, t]) => `<button class="${cls} ${PAGE === k ? 'on' : ''}" onclick="go('${k}')"><span class="ic">${ic}</span>${t}${k === 'alerts' ? `<span class="bd" data-bd="alerts" style="${ST.unread ? '' : 'display:none'}">${ST.unread || ''}</span>` : ''}${k === 'stuck' && ST.stuckCount ? `<span class="bd" style="background:var(--aff)">${ST.stuckCount}</span>` : ''}${k === 'loop' && ST.loopCount ? `<span class="bd">${ST.loopCount}</span>` : ''}${k === 'dupmac' && ST.dupCount ? `<span class="bd" style="background:var(--aff)">${ST.dupCount}</span>` : ''}${k === 'apcheck' && ST.apProblems ? `<span class="bd" style="background:var(--aff)">${ST.apProblems}</span>` : ''}</button>`).join('');
   $('#root').innerHTML = `<div class="app"><nav class="side"><div class="brand"><div class="logo">MS</div><div><b>M saeed Core</b><small>${esc(ST.network)}</small></div></div>${nav('nv')}
   <div class="sp"></div><button class="nv" id="sndSide" onclick="muteMenu()"><span class="ic">${isMuted() ? '🔇' : '🔊'}</span>${isMuted() ? muteText() : 'الصوت شغال'}</button><button class="nv" onclick="toggleTheme()"><span class="ic">🌓</span>${document.documentElement.classList.contains('light') ? 'الوضع الداكن' : 'الوضع الفاتح'}</button>
   <div class="credit" style="margin-top:6px">المبرمج محمد سعيد<br><a href="https://wa.me/201123840671" target="_blank">01123840671</a></div></nav>
@@ -165,7 +165,7 @@ function render() {
 function head(title, extra = '') { return `<div class="top"><h1>${title}</h1>${extra}<button class="btn sm" id="sndBtn" onclick="muteMenu()" title="الصوت والكتم">${sndLabel()}</button><button class="btn sm" onclick="toggleTheme()" title="الثيم">🌓</button></div>`; }
 function renderPage() {
   const el = $('#page'); if (!el) return;
-  const f = { home: pHome, devices: pDevices, stuck: pStuck, apcheck: pApcheck, map: pMap, discover: pDiscover, alerts: pAlerts, traffic: pTraffic, ops: pOps, settings: pSettings }[PAGE] || pHome;
+  const f = { home: pHome, devices: pDevices, stuck: pStuck, apcheck: pApcheck, loop: pLoop, dupmac: pDupmac, map: pMap, discover: pDiscover, alerts: pAlerts, traffic: pTraffic, ops: pOps, settings: pSettings }[PAGE] || pHome;
   f(el);
 }
 const devById = id => ST.devices.find(d => d.id === id);
@@ -371,6 +371,46 @@ async function apBulk(kind) {
   if (!list.length) return toast('مفيش أجهزة'); if (!confirm(`ريستارت ${list.length} أكسس؟\n${list.slice(0, 15).map(x => x.name).join('، ')}${list.length > 15 ? '…' : ''}`)) return;
   const r = await act('ops/run', { action: 'reboot', target: { type: 'ids', value: list.map(x => x.id) }, gapSec: 3 }); if (r) { toast(`بدأ الريستارت على ${r.job.total} أكسس`); liveJobs(); }
 }
+
+
+/* ---------- كشف اللوب + الماكات المكررة (فحص واحد للاتنين) ---------- */
+let l2T = null;
+async function l2Data(el, render) {
+  const r = await api('l2'); if (!r.ok) return null;
+  clearTimeout(l2T); if (r.run.running) l2T = setTimeout(() => { if (['loop', 'dupmac'].includes(PAGE) && !$('.modal')) renderPage(); }, 1500);
+  return r;
+}
+const l2Head = (r, what) => `<div class="card"><div class="muted sm">${what}</div>${r.run.running ? `<div style="margin-top:10px"><div class="sm">بيفحص ${r.run.done} من ${r.run.total} أكسس…</div><div class="bar"><i style="width:${r.run.total ? 100 * r.run.done / r.run.total : 0}%"></i></div></div>` : r.at ? `<div class="sm muted" style="margin-top:8px">آخر فحص ${ago(r.at)} — ${r.scanned} أكسس OpenWrt${r.errors.length ? ` · <span class="t-affected">${r.errors.length} مقدرش يدخل عليهم</span>` : ''}</div>` : '<div class="sm" style="margin-top:8px">لسه مافحصتش — اضغط «افحص»</div>'}</div>`;
+const l2Btn = r => isOp() ? `<button class="btn p sm" ${r.run.running ? 'disabled' : ''} onclick="api('l2/scan',{}).then(()=>setTimeout(renderPage,400))">🔍 افحص دلوقتي</button>` : '';
+async function pLoop(el) {
+  const r = await l2Data(); if (!r) return; const L = r.loop;
+  el.innerHTML = head('كشف اللوب', l2Btn(r)) + l2Head(r, 'بيدخل على كل أكسس OpenWrt ويدوّر في سجله على رسايل اللوب (باكت راجعة للجهاز من نفسه). بيفرّق بين <b>لوب في الأكسس نفسه</b> (كابل راجع بين بورتين فيه أو في سويتش وراه) و<b>لوب قبله</b> (الباكتات راجعاله من بورت النت). رسايل الماك المكرر مش بتتحسب لوب.') +
+  (r.at && !L.local.length && !L.upstream.length ? '<div class="card"><b class="t-up">✅ مفيش لوب</b></div>' : '') +
+  (L.local.length ? `<div class="card" style="border-color:var(--bad)"><h3>🔁 لوب في الأكسس نفسه (${L.local.length})</h3>${L.local.map(x => `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="row"><b style="cursor:pointer" onclick="devModal('${x.id}')">${esc(x.name)}</b><span class="ltr xs muted">${x.ip}</span><span class="sp"></span><span class="xs muted">${x.count} رسالة · آخرها من ${dur(Math.max(0, x.ago))}</span></div>
+     <div class="sm" style="margin:6px 0">${x.ports.length ? `البورت اللي فيه اللوب: ${x.ports.map(p => `<b class="ltr t-down">${esc(p)}</b>`).join('، ')}` : 'مش واضح من السجل أنهي بورت'} ${x.uplink ? `· بورت النت: <span class="ltr">${esc(x.uplink)}</span>` : ''}</div>
+     <div class="xs" style="margin:4px 0">🛠️ <b>الحل:</b> شيل الكابل الزيادة من البورت ده (أو من السويتش اللي متوصل عليه)، أو اقفل البورت من هنا لحد ما توصل للمكان.</div>
+     ${isOp() ? `<div class="row">${x.ports.map(p => `<button class="btn sm r" onclick="loopAct('${x.id}','port-down','${esc(p)}')">⛔ اقفل بورت ${esc(p)}</button><button class="btn sm" onclick="loopAct('${x.id}','port-up','${esc(p)}')">افتح ${esc(p)}</button>`).join('')}<button class="btn sm" onclick="if(confirm('ريستارت ${esc(x.name)}؟'))api('ops/run',{action:'reboot',target:{type:'ids',value:['${x.id}']}}).then(()=>toast('⏻ اتبعت الريستارت'))">⏻ ريستارت</button><button class="btn sm" onclick="loopAct('${x.id}','ack')">✔️ اتحل</button></div>` : ''}
+     <details style="margin-top:6px"><summary class="xs muted" style="cursor:pointer">سجل اللوب</summary><pre>${esc(x.lines.join('\n'))}</pre></details></div>`).join('')}</div>` : '') +
+  (L.upstream.length ? `<div class="card" style="border-color:var(--aff)"><h3>⬆️ لوب قبل الأكسسات (${L.upstream.length})</h3><div class="sm" style="margin-bottom:8px">الأكسسات دي بتستقبل باكتاتها راجعة من <b>بورت النت</b>، يعني اللوب مش فيها — اللوب في الشبكة قبلها.</div>
+     ${L.source ? `<div class="card" style="margin:0 0 10px">📍 ${esc(L.source.text)} ${L.source.id ? `<button class="btn sm" onclick="devModal('${L.source.id}')">افتح الجهاز</button>` : ''}</div>` : ''}
+     ${L.upstream.map(x => `<div class="row sm" style="padding:6px 0;border-bottom:1px solid var(--line)"><b style="cursor:pointer" onclick="devModal('${x.id}')">${esc(x.name)}</b><span class="ltr xs muted">${x.ip}</span><span class="xs muted">بورت النت ${esc(x.uplink || '')} · ${x.count} رسالة</span><span class="sp"></span>${isOp() ? `<button class="btn sm" onclick="loopAct('${x.id}','ack')">✔️ اتحل</button>` : ''}</div>`).join('')}
+     <div class="xs" style="margin-top:8px">🛠️ <b>الحل:</b> دوّر على كابل راجع (طرفينه في نفس السويتش أو بين أكسسين) في المكان اللي فوق، أو فعّل حماية اللوب (STP/Loop Guard) على السويتش/المايكروتك. ماتقفلش بورت النت في الأكسس.</div></div>` : '') +
+  (L.dups ? `<div class="card sm">ℹ️ فيه ماكات مكررة على الشبكة، ورسايلها اتشالت من اللوب. شوف <a style="cursor:pointer" onclick="go('dupmac')">الماكات المكررة</a>.</div>` : '') + l2Errors(r);
+}
+const l2Errors = r => r.errors.length ? `<div class="card"><h3>أكسسات مقدرش يدخل عليها</h3>${r.errors.map(e => `<div class="sm" style="padding:3px 0"><b>${esc(e.name)}</b> <span class="ltr muted">${e.ip}</span> — ${esc(e.error)}</div>`).join('')}</div>` : '';
+async function loopAct(id, action, port) { if (action === 'port-down' && !confirm(`تقفل بورت ${port}؟`)) return; const r = await act('l2/loop', { id, action, port }); if (r) { toast('✅ ' + r.msg); renderPage(); } }
+async function pDupmac(el) {
+  const r = await l2Data(); if (!r) return; const C = r.dups; window._dups = C;
+  const fixable = C.flatMap(c => c.devices.slice(1).filter(d => !d.macFixedAt));
+  el.innerHTML = head('الماكات المكررة', l2Btn(r)) + l2Head(r, 'بيدوّر على أكتر من أكسس شغالين بنفس الماك — ده بيحصل لما السوفت يتنسخ من جهاز لجهاز بالماك بتاعه. النتيجة: فصل وتهنيج، ورسايل «own address» اللي شكلها لوب وهي مش لوب.') +
+  (r.at && !C.length ? '<div class="card"><b class="t-up">✅ مفيش ماكات مكررة</b></div>' : '') +
+  (C.length && isOp() ? `<div class="card" style="border-color:var(--gold)"><h3>🛠️ الحل</h3><div class="sm">في كل مجموعة سيب جهاز واحد على ماكه، وباقي الأجهزة ياخدوا <b>ماك جديد</b> (متظبط يدوي — مستحيل يتكرر) والجهاز بيعمل ريستارت لوحده.</div><div class="row" style="margin-top:10px">${fixable.length ? `<button class="btn p" onclick="fixDups()">🧬 ظبّط ماك جديد لكل المكررين (${fixable.length} جهاز)</button>` : ''}</div><div class="xs muted" style="margin-top:6px">⚠️ لو فيه IP Binding أو ربط على الماك القديم في المايكروتك لازم تحدّثه.</div></div>` : '') +
+  C.map((c, ci) => `<div class="card"><div class="row"><h3 class="sp" style="margin:0">🧬 ${c.devices.length} أجهزة بنفس الماك</h3></div>
+    <div class="sm ltr" style="margin:6px 0;text-align:right">${c.macs.map(m => esc(m.mac)).join(' · ')}</div>
+    ${c.devices.map((d, i) => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><b style="cursor:pointer" onclick="devModal('${d.id}')">${esc(d.name)}</b><span class="ltr xs muted">${d.ip}</span><span class="xs muted">${esc(c.macs[0].ifaces[i] || '')}</span><span class="sp"></span>${i === 0 ? '<span class="xs t-up">هيفضل على ماكه</span>' : d.macFixedAt ? `<span class="xs t-up">✅ اتظبط ${ago(d.macFixedAt)} — استنى الريستارت وافحص تاني</span>` : ''}${isOp() && !d.macFixedAt ? `<button class="btn sm ${i ? 'p' : ''}" onclick="fixMac(['${d.id}'],'${esc(d.name)}')">ظبّط ماك جديد</button>` : ''}</div>`).join('')}</div>`).join('') + l2Errors(r);
+}
+async function fixMac(ids, name) { if (!confirm(`${name ? name + ': ' : ''}ياخد ماك جديد ويعمل ريستارت؟`)) return; toast('بيظبط…'); const r = await act('l2/newmac', { ids }); if (!r) return; const ok = r.results.filter(x => x.ok).length, bad = r.results.filter(x => !x.ok); toast(`✅ اتظبط ${ok}${bad.length ? ` — فشل ${bad.length}: ${bad[0].error}` : ''}`, 5000); renderPage(); }
+function fixDups() { const ids = []; const seen = new Set(); for (const c of window._dups || []) for (const d of c.devices.slice(1)) if (!d.macFixedAt && !seen.has(d.id)) { seen.add(d.id); ids.push(d.id); } fixMac(ids, `${ids.length} جهاز`); }
 
 /* ---------- الخريطة ---------- */
 let MAPV = 'tree', COLL = new Set();

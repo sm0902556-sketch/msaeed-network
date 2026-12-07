@@ -886,6 +886,108 @@ async function apCheck(by = 'manual') {
   apRun.running = false; saveDb();
 }
 
+/* ======================= كشف اللوب + الماكات المكررة ======================= */
+// فحص واحد بيدخل على كل أكسس OpenWrt ويجيب: الكروت وماكاتها، بورت النت (الأبلينك)، ورسايل اللوب من سجل الكيرنل
+const L2_SH = `echo "UP=$(cut -d. -f1 /proc/uptime)"; gw=$(ip route 2>/dev/null | awk '/default/{print $3; exit}'); [ -z "$gw" ] && gw=$(uci -q get network.lan.gateway); mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); if [ -z "$mac" ] && [ -n "$gw" ]; then ping -c1 -W1 $gw >/dev/null 2>&1; mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); fi; up=""; [ -n "$mac" ] && up=$(bridge fdb show br br-lan 2>/dev/null | grep -i "$mac" | grep -v self | awk '{print $3; exit}'); [ -z "$up" ] && up=$(bridge fdb show br br-lan 2>/dev/null | grep -v -e self -e permanent | awk '{print $3}' | sort | uniq -c | sort -rn | awk '{print $2; exit}'); echo "UPLINK=$up"; for n in /sys/class/net/*; do b=$(basename $n); echo "IF $b $(cat $n/address 2>/dev/null) $(cat $n/operstate 2>/dev/null) $([ -e $n/brport ] && echo br || echo -)"; done; echo "##LOG"; dmesg 2>/dev/null | grep -iE "own address as source|loop detected|loop on port|storm" | tail -40`;
+const SKIP_IF = /^(lo|ifb|gre|gretap|ip6|sit|teql|erspan|tun|wg|ppp|veth|docker|dummy|bond|imq)/;
+const isLoopLine = l => /own address as source|loop detected|loop on port|storm/i.test(l);
+const dmesgTs = l => { const m = String(l).match(/^\[\s*([\d.]+)\]/); return m ? Number(m[1]) : 0; };
+const lineMac = l => (String(l).match(/addr:?\s*([0-9a-f]{2}(?::[0-9a-f]{2}){5})/i) || [])[1]?.toLowerCase() || null;
+function loopPorts(lines) {
+  const ports = new Set();
+  for (const l of lines) { let m; if ((m = l.match(/received packet on (\S+) with own address/i))) ports.add(m[1].replace(/[,:]$/, '')); else if ((m = l.match(/loop (?:detected )?on (?:port )?(\S+)/i))) ports.add(m[1].replace(/[,:]$/, '')); }
+  return [...ports];
+}
+let l2Run = { running: false, done: 0, total: 0 };
+async function l2Scan(by = 'manual') {
+  if (l2Run.running) return;
+  const aps = Object.values(db.devices).filter(d => d.family === 'openwrt' && !d.paused && d.state === 'up');
+  l2Run = { running: true, done: 0, total: aps.length };
+  const res = {}, errors = [];
+  await pool(aps, NATIVE() ? 10 : 20, async d => {
+    try {
+      const out = await shellOn(d, L2_SH, 20000);
+      const [head, log = ''] = out.split('##LOG');
+      const r = { up: Number((head.match(/UP=(\d+)/) || [])[1]) || 0, uplink: (head.match(/UPLINK=(\S+)/) || [])[1] || null, ifaces: [], log: log.split('\n').map(x => x.trim()).filter(isLoopLine) };
+      for (const m of head.matchAll(/^IF (\S+) (\S+) (\S+) (\S+)$/gm)) r.ifaces.push({ ifname: m[1], mac: normMac(m[2]), state: m[3], br: m[4] === 'br' });
+      res[d.id] = r; d.ifaces = r.ifaces.map(({ ifname, mac, state }) => ({ ifname, mac, state })); d.uplink = r.uplink; d.uptime = r.up;
+    } catch (e) { errors.push({ id: d.id, name: label(d), ip: d.ip, error: e.message }); }
+    l2Run.done++;
+  });
+  db.l2 = { at: Date.now(), by, res, errors, scanned: aps.length };
+  l2Run.running = false; saveDb();
+}
+// الماكات المكررة: أكتر من جهاز شغال بنفس الماك (غالبًا السوفت متنسخ من جهاز لجهاز بالماك)
+function dupClusters() {
+  const R = db.l2?.res || {}; const by = {};
+  for (const [id, r] of Object.entries(R)) {
+    const d = db.devices[id]; if (!d) continue;
+    const dsa = r.ifaces.some(f => /^lan\d+$/.test(f.ifname));
+    for (const f of r.ifaces) {
+      if (!f.mac || SKIP_IF.test(f.ifname) || /^(00:00:00:00:00:00|ff:ff:ff:ff:ff:ff)$/.test(f.mac)) continue;
+      if (dsa && /^eth\d+$/.test(f.ifname)) continue;                       // الكارت الداخلي في أجهزة DSA مابيطلعش على الشبكة
+      if (!f.br && f.state !== 'up' && f.ifname !== 'br-lan') continue;     // كارت مش متوصل ومش في البريدج
+      const o = by[f.mac] = by[f.mac] || {}; (o[id] = o[id] || []).push(f.ifname);
+    }
+  }
+  const cl = {};
+  for (const [mac, o] of Object.entries(by)) {
+    const ids = Object.keys(o).sort(); if (ids.length < 2) continue;
+    const k = ids.join('|');
+    const c = cl[k] = cl[k] || { key: k, macs: [], devices: ids.map(id => { const d = db.devices[id]; return { id, name: label(d), ip: d.ip, newMac: d.newMac || null, macFixedAt: d.macFixedAt || null }; }) };
+    c.macs.push({ mac, ifaces: ids.map(id => o[id].join('، ')) });
+  }
+  return Object.values(cl);
+}
+// اللوب: رسايل جديدة في سجل الكيرنل (بعد آخر مرة علّمت «اتحل»)، مع استبعاد رسايل الماك المكرر
+function loopReport() {
+  const R = db.l2?.res || {}; const dupSet = new Set(dupClusters().flatMap(c => c.macs.map(m => m.mac)));
+  const local = [], upstream = [];
+  for (const [id, r] of Object.entries(R)) {
+    const d = db.devices[id]; if (!d) continue;
+    const ack = d.loopAck && r.up >= d.loopAck.up ? d.loopAck.ts : 0;   // لو الجهاز عمل ريستارت السجل بدأ من الأول
+    const lines = r.log.filter(l => !dupSet.has(lineMac(l)) && dmesgTs(l) > ack);
+    if (!lines.length) continue;
+    const ports = loopPorts(lines); const mine = ports.filter(p => p !== r.uplink);
+    const item = { id, name: label(d), ip: d.ip, uplink: r.uplink, ports: mine, allPorts: ports, count: lines.length, lines: lines.slice(-10), lastTs: Math.max(...lines.map(dmesgTs)), up: r.up, ago: r.up - Math.max(...lines.map(dmesgTs)) };
+    if (mine.length || !ports.length) local.push(item); else upstream.push(item);
+  }
+  let source = null;
+  if (upstream.length) {
+    const chains = upstream.map(x => [x.id, ...ancestors(db.devices[x.id]).map(a => a.id)]);
+    const common = chains[0].find(id => chains.every(c => c.includes(id)) && !upstream.some(u => u.id === id));
+    if (common && db.devices[common]) source = { id: common, text: `غالبًا اللوب عند ${label(db.devices[common])} (${db.devices[common].ip}) أو في الكابلات الخارجة منه` };
+    else { const nets = [...new Set(upstream.map(x => x.ip.split('.').slice(0, 3).join('.') + '.x'))]; source = { text: `غالبًا اللوب على المايكروتك أو سويتش رينج ${nets.join('، ')} — أو كابل راجع بين أكسسين في الرينج ده` }; }
+  }
+  return { local, upstream, source, dups: dupSet.size };
+}
+const REBOOT_BG = `(command -v setsid >/dev/null 2>&1 && setsid sh -c 'sleep 3; reboot' || nohup sh -c 'sleep 3; reboot') </dev/null >/dev/null 2>&1 &`;
+// ماك جديد للجهاز (متظبط يدوي — مستحيل يتكرر مع ماك مصنع) على كل الكروت + ريستارت
+async function newMac(id) {
+  const d = db.devices[id]; if (!d) throw new Error('الجهاز مش موجود');
+  if (d.family !== 'openwrt') throw new Error('ظبط الماك لأجهزة OpenWrt بس');
+  const known = new Set(Object.values(db.devices).flatMap(x => [x.mac, ...(x.ifaces || []).map(f => f.mac)]).filter(Boolean));
+  const hx = n => n.toString(16).padStart(2, '0'); let base, lb, tries = 0;
+  do { const r = crypto.randomBytes(5); base = ['8e', hx(r[0]), hx(r[1]), hx(r[2]), hx(r[3])].join(':'); lb = r[4] & 0xe0; if (++tries > 50) throw new Error('مش قادر أعمل ماك جديد'); }
+  while ([...Array(16).keys()].some(k => known.has(`${base}:${hx(lb + k)}`)));
+  const mac = k => `${base}:${hx(lb + k)}`;
+  const cmd = `for d in br-lan eth0 $(ls /sys/class/net | grep -E '^lan[0-9]+$') wan; do [ -e /sys/class/net/$d ] || continue; s=$(uci show network | sed -n "s/^network\\.\\([^.]*\\)\\.name='$d'$/\\1/p" | head -1); [ -n "$s" ] || { s=$(uci add network device); uci set network.$s.name=$d; }; if [ $d = wan ]; then uci set network.$s.macaddr=${mac(1)}; else uci set network.$s.macaddr=${mac(0)}; fi; done; a=2; b=3; for w in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\\.\\([^.]*\\)=wifi-iface$/\\1/p"); do if [ "$(uci -q get wireless.$w.device)" = radio0 ]; then k=$a; a=$((a+2)); else k=$b; b=$((b+2)); fi; uci set wireless.$w.macaddr=${base}:$(printf %02x $((${lb}+k))); done; uci commit network && uci commit wireless && echo MAC_OK; ${REBOOT_BG}`;
+  const out = await shellOn(d, cmd, 25000);
+  if (!out.includes('MAC_OK')) throw new Error(out.trim().slice(-300) || 'فشل');
+  d.macFixedAt = Date.now(); d.newMac = mac(0); d.mac = mac(0);
+  if (db.l2?.res?.[id]) delete db.l2.res[id];   // الجهاز ده اتظبط — هيظهر تاني بعد الفحص الجاي
+  addInbox('info', d, `ماك جديد لـ ${label(d)}`, `${d.ip} — الماك الجديد ${mac(0)} والجهاز بيعمل ريستارت`); saveDb();
+  return mac(0);
+}
+async function loopAction(id, action, port) {
+  const d = db.devices[id]; if (!d) throw new Error('الجهاز مش موجود');
+  if (port && !/^[\w.@-]+$/.test(port)) throw new Error('اسم بورت غلط');
+  if (action === 'port-down') { if (port === d.uplink) throw new Error('ده بورت النت — لو قفلته الجهاز هيفصل'); await shellOn(d, `ip link set ${port} down && echo OK`); return `البورت ${port} اتقفل (بيرجع لوحده بعد ريستارت)`; }
+  if (action === 'port-up') { await shellOn(d, `ip link set ${port} up && echo OK`); return `البورت ${port} اتفتح`; }
+  if (action === 'ack') { const r = db.l2?.res?.[id]; const ts = r ? Math.max(0, ...r.log.map(dmesgTs)) : 0; d.loopAck = { ts, up: r?.up || 0, at: Date.now() }; saveDb(); return 'اتعلّم إنه اتحل'; }
+  throw new Error('أمر مش معروف');
+}
+
 /* ======================= الباك أب المشفّر ======================= */
 function exportData() { const x = structuredClone(db); x.sessions = {}; return x; }
 function packBackup(password) {
@@ -993,7 +1095,7 @@ function summary() {
 app.get('/api/state', auth(), (req, res) => res.json({
   ok: true, version: VERSION, network: db.settings.networkName, lastTick, intervalSec: db.settings.intervalSec,
   devices: Object.values(db.devices).map(pubDevice), sites: db.sites, summary: summary(),
-  stuckCount: db.stuck?.list?.length || 0, apProblems: (db.apcheck?.list || []).filter(x => x.sev === 'crit' || x.sev === 'warn').length, unread: db.inbox.filter(i => !i.read).length, lastAlertAt: db.inbox[0]?.at || 0, critUnread: db.inbox.filter(i => !i.read && i.lvl === 'crit').length, queuePending: db.queue.filter(q => q.status === 'pending').length,
+  stuckCount: db.stuck?.list?.length || 0, loopCount: (() => { try { const r = loopReport(); return r.local.length + r.upstream.length; } catch { return 0; } })(), dupCount: (() => { try { return dupClusters().length; } catch { return 0; } })(), apProblems: (db.apcheck?.list || []).filter(x => x.sev === 'crit' || x.sev === 'warn').length, unread: db.inbox.filter(i => !i.read).length, lastAlertAt: db.inbox[0]?.at || 0, critUnread: db.inbox.filter(i => !i.read && i.lvl === 'crit').length, queuePending: db.queue.filter(q => q.status === 'pending').length,
   families: FAMILIES, roles: ROLES, actions: Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, v])), discovery: { running: disc.running, done: disc.done, total: disc.total },
   update: upd, jobsRunning: jobs.filter(j => j.running).length, user: { name: req.user.name, role: req.user.role },
 }));
@@ -1097,6 +1199,14 @@ app.post('/api/stuck/kick', auth('operator'), async (req, res) => {
   const r = await kickMany(items); res.json({ ok: true, ...r });
 });
 app.post('/api/stuck/settings', auth('admin'), (req, res) => { const S = db.settings.stuck; const b = req.body; if (b.idleSec != null) S.idleSec = Math.max(30, Number(b.idleSec) || 300); if (b.autoEveryMin != null) S.autoEveryMin = Math.max(0, Number(b.autoEveryMin) || 0); if (b.autoKick != null) S.autoKick = !!b.autoKick; saveDb(); restartTimers(); res.json({ ok: true }); });
+app.get('/api/l2', auth(), (req, res) => { const loop = loopReport(); res.json({ ok: true, run: l2Run, at: db.l2?.at || null, scanned: db.l2?.scanned || 0, errors: db.l2?.errors || [], loop, dups: dupClusters() }); });
+app.post('/api/l2/scan', auth('operator'), (req, res) => { l2Scan(req.user.username); res.json({ ok: true }); });
+app.post('/api/l2/newmac', auth('operator'), async (req, res) => {
+  const ids = [].concat(req.body.ids || req.body.id || []); const out = [];
+  for (const id of ids) { try { out.push({ id, ok: true, mac: await newMac(id) }); } catch (e) { out.push({ id, ok: false, error: e.message }); } }
+  res.json({ ok: true, results: out });
+});
+app.post('/api/l2/loop', auth('operator'), async (req, res) => { try { res.json({ ok: true, msg: await loopAction(req.body.id, req.body.action, req.body.port) }); } catch (e) { res.json({ ok: false, error: e.message }); } });
 app.get('/api/apcheck', auth(), (req, res) => res.json({ ok: true, run: apRun, data: db.apcheck || null, settings: db.settings.apcheck }));
 app.post('/api/apcheck/scan', auth('operator'), (req, res) => { apCheck(req.user.username); res.json({ ok: true }); });
 // نطق عربي للإشعارات الصوتية (للأجهزة اللي مفيهاش صوت عربي متسطب)
