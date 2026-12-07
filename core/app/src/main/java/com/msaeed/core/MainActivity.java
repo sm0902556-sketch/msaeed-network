@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
         new Thread(this::checkAppUpdate).start();
     }
 
-    static final String APP_VERSION = "1.7.6";
+    static final String APP_VERSION = "1.7.7";
     static int verNum(String v) { int n = 0; for (String p : v.replaceAll("[^0-9.]", "").split("\\.")) { try { n = n * 1000 + Integer.parseInt(p); } catch (Exception e) { n *= 1000; } } return n; }
 
     private void checkAppUpdate() {
@@ -209,7 +209,7 @@ public class MainActivity extends Activity {
             nat.pool.submit(() -> { try { cb(id, true, Native.http(method, url, headers, body)); } catch (Exception e) { cb(id, false, String.valueOf(e.getMessage())); } });
         }
         @JavascriptInterface
-        public void changeServer() { runOnUiThread(() -> showSetup("")); }
+        public void changeServer() { runOnUiThread(() -> web.loadUrl("file:///android_asset/setup.html?mode=choose")); }
         @JavascriptInterface
         public String version() { return APP_VERSION; }
         @JavascriptInterface

@@ -47,6 +47,7 @@ const mode=q.get('mode');
 try{ $('ver').textContent='نسخة التطبيق '+MSC.version(); }catch(e){}
 if(mode==='check'){ $('vCheck').style.display='block'; if(q.get('t')==='www') document.querySelector('#vCheck p').textContent='بيشيّك على تحديث البرنامج…'; }
 else if(mode==='update'){ $('vUpd').style.display='block'; $('nv').textContent=q.get('v'); $('cv').textContent=q.get('cur'); }
+else if(mode==='choose'){ $('vMode').style.display='block'; }
 else if(!q.get('r') && !q.get('s') && !q.get('srv')) { $('vMode').style.display='block'; }
 else { $('vSetup').style.display='block';
   if(q.get('r')==='offline') $('err').style.display='block';
