@@ -1,4 +1,4 @@
-; M saeed Core — ملف التسطيب — المبرمج محمد سعيد 01123840671
+; M saeed Core — ملف التسطيب — M saeed 01123840671
 #ifndef MyVer
   #define MyVer "1.0.0"
 #endif

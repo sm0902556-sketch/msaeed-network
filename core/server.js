@@ -1,6 +1,6 @@
 /*
  * M saeed Core — نظام مراقبة الشبكة وتشغيل الأجهزة
- * المبرمج محمد سعيد — واتساب 01123840671
+ * M saeed — واتساب 01123840671
  *
  *  - اكتشاف الأجهزة: OpenWrt/LuCI · Realtek SDK · DD-WRT · Ubiquiti airOS · MikroTik RouterOS
  *    + أي جهاز تاني بالـ Ping / TCP / HTTP(S)  + جيران المايكروتك
@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const VERSION = require('./package.json').version;
 const PORT = Number(process.env.PORT || 8585);
 const APP = 'M saeed Core';
-const CREDIT = 'المبرمج محمد سعيد — 01123840671';
+const CREDIT = 'M saeed — 01123840671';
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const KEY_FILE = path.join(DATA_DIR, 'secret.key');
@@ -74,7 +74,11 @@ const DEFAULT_SETTINGS = {
     { family: 'airos', user: 'ubnt', pass: '' },
     { family: 'mikrotik', user: 'admin', pass: '' },
   ],
-  telegram: { enabled: false, token: '', chatId: '', notifyDown: true, notifyUp: true, notifyAffected: false, notifyPorts: true, notifyReboot: true, quietFrom: '', quietTo: '' },
+  telegram: { enabled: false, token: '', chatId: '', notifyDown: true, notifyUp: true, notifyAffected: false, notifyPorts: true, notifyReboot: true, notifyFlap: true, notifyLoop: true, quietFrom: '', quietTo: '',
+    tplDown: '🔴 <b>واقع:</b> {name} ({ip}){site}{affected}', tplUp: '🟢 <b>رجع:</b> {name} ({ip}) — كان واقع {duration}' },
+  alerts: { flapSec: 60, flapCount: 3, roles: { client: 'none' } },
+  roleInt: { core: 10, router: 15, switch: 20, ap: 30, bridge: 20, server: 20, client: 60, other: 30 },
+  l2: { autoEveryMin: 15 },
   autoBackup: true, keepBackups: 30,
   stuck: { idleSec: 300, autoEveryMin: 0, autoKick: false },
   smart: { enabled: false, times: ['04:00'], days: [], families: ['openwrt', 'ddwrt', 'airos', 'realtek'], siteId: '', gapSec: 5, minUptimeH: 0, verify: true, mode: 'all', delaySec: 30 },
@@ -92,6 +96,10 @@ function normalizeDb(x) {
   x.settings.stuck = Object.assign(structuredClone(DEFAULT_SETTINGS.stuck), x.settings.stuck || {});
   x.settings.apcheck = Object.assign(structuredClone(DEFAULT_SETTINGS.apcheck), x.settings.apcheck || {});
   x.settings.smart = Object.assign(structuredClone(DEFAULT_SETTINGS.smart), x.settings.smart || {});
+  for (const k of ['alerts', 'roleInt', 'l2']) x.settings[k] = Object.assign(structuredClone(DEFAULT_SETTINGS[k]), x.settings[k] || {});
+  x.settings.alerts.roles = x.settings.alerts.roles || {};
+  for (const u of x.users || []) if (u.name === 'المبرمج محمد سعيد') u.name = 'M saeed';
+  x.groups = x.groups || { tags: {}, roles: {}, firmware: [] }; x.audit = x.audit || []; x.series = x.series || []; x.detected = x.detected || {}; x.usage = x.usage || {};
   if (!x.meta.installId) x.meta.installId = 'MSC-' + crypto.randomBytes(4).toString('hex').toUpperCase();
   for (const d of Object.values(x.devices)) { d.tags = d.tags || []; d.check = d.check || { type: 'auto' }; }
   // النسخة 1.0.0 كانت بتبدأ الرينجات من .1 — نخليها من .2
@@ -442,33 +450,45 @@ function pushHistory(d, rtt) {
   h.push([Date.now(), rtt == null ? null : Math.round(rtt * 10) / 10]);
   if (h.length > 2880) h.splice(0, h.length - 2880); // يوم كامل على 30 ثانية
 }
+const intervalFor = d => Math.max(5, Number(db.settings.roleInt?.[d.role]) || db.settings.intervalSec || 30);
 async function monitorTick() {
   if (monitoring) return; monitoring = true;
   try {
-    const devs = Object.values(db.devices).filter(d => !d.paused);
+    const now0 = Date.now();
+    // كل جهاز بيتفحص حسب دوره (الراوتر الرئيسي أسرع من العميل)
+    const devs = Object.values(db.devices).filter(d => !d.paused && now0 - (d.lastCheck || 0) >= intervalFor(d) * 1000 - 1500);
     const results = new Map();
     await pool(devs, NATIVE() ? 32 : 64, async d => { try { results.set(d.id, await checkDevice(d)); } catch { results.set(d.id, null); } });
     const now = Date.now(); const changed = [];
     for (const d of devs) {
-      const rtt = results.get(d.id);
+      const rtt = results.get(d.id); d.lastCheck = now;
       pushHistory(d, rtt);
       if (rtt != null) {
         d.rtt = Math.round(rtt * 10) / 10; d.lastSeen = now; d.fails = 0;
         if (d.state !== 'up') { const was = d.state; d.state = 'up'; if (was && was !== 'unknown') changed.push({ d, ev: 'up', was, since: d.since }); d.since = now; }
       } else {
         d.fails = (d.fails || 0) + 1; d.rtt = null;
-        if (d.fails >= db.settings.failThreshold && !isDown(d)) { d.state = 'down'; changed.push({ d, ev: 'down' }); d.since = now; }
+        if (d.fails >= db.settings.failThreshold && !isDown(d)) { d.state = 'down'; changed.push({ d, ev: 'down' }); d.since = now; d.alerted = false; }
         else if (!d.state) d.state = 'unknown';
       }
     }
+    const all = Object.values(db.devices).filter(d => !d.paused);
     // تصنيف: واقع فعلًا (اللي قبله شغال) ولا متأثر (في جهاز فوقه واقع)
-    for (const d of devs) if (isDown(d)) { const anc = ancestors(d).find(a => isDown(a)); d.state = anc ? 'affected' : 'down'; d.rootCause = anc ? (() => { let r = anc; for (const a of ancestors(d)) if (isDown(a)) r = a; return r.id; })() : null; }
-    for (const d of devs) if (!isDown(d)) d.rootCause = null;
+    for (const d of all) if (isDown(d)) { const anc = ancestors(d).find(a => isDown(a)); d.state = anc ? 'affected' : 'down'; d.rootCause = anc ? (() => { let r = anc; for (const a of ancestors(d)) if (isDown(a)) r = a; return r.id; })() : null; }
+    for (const d of all) if (!isDown(d)) d.rootCause = null;
     updateIncidents(now);
-    if (changed.length) notifyChanges(changed);
-    lastTick = now; saveDb();
+    evaluateAlerts(changed, now);
+    recordSeries(now);
+    lastTick = now; if (devs.length) saveDb();
   } catch (e) { console.error('monitor', e); }
   finally { monitoring = false; }
+}
+// عدد الشغال/الواقع كل 5 دقايق (للرسم البياني في الرئيسية) — آخر 7 أيام
+function recordSeries(now) {
+  const S = db.series; if (S.length && now - S[S.length - 1][0] < 5 * 60e3) return;
+  const D = Object.values(db.devices).filter(d => !d.paused);
+  S.push([now, D.filter(d => d.state === 'up').length, D.filter(d => d.state === 'down').length, D.filter(d => d.state === 'affected').length]);
+  if (S.length > 2016) S.splice(0, S.length - 2016);
 }
 function updateIncidents(now) {
   const open = new Map(db.incidents.filter(i => !i.end).map(i => [i.deviceId, i]));
@@ -481,34 +501,58 @@ function updateIncidents(now) {
   }
   if (db.incidents.length > 5000) db.incidents.length = 5000;
 }
-function notifyChanges(changed) {
-  const T = db.settings.telegram; const lines = []; let crit = false;
-  const downs = changed.filter(c => c.ev === 'down');
-  const roots = downs.filter(c => c.d.state === 'down');
-  for (const { d } of roots) {
-    const aff = descendants(d.id).filter(isDown);
-    addInbox('crit', d, `${label(d)} واقع 🔴`, `${d.ip}${siteName(d.siteId) ? ' — ' + siteName(d.siteId) : ''}${aff.length ? `\nمتأثر بسببه ${aff.length} جهاز: ${aff.slice(0, 12).map(label).join('، ')}${aff.length > 12 ? '…' : ''}` : ''}`);
-    if (T.notifyDown) { crit = true; lines.push(`🔴 <b>واقع:</b> ${escH(label(d))} (${d.ip})${siteName(d.siteId) ? ' — ' + escH(siteName(d.siteId)) : ''}${aff.length ? `\n   ⚠️ متأثر بسببه ${aff.length} جهاز` : ''}`); }
-  }
-  const affNew = downs.filter(c => c.d.state === 'affected');
-  if (affNew.length) {
-    // متأثرين بسبب جهاز كان واقع قبل كده
-    const byRoot = {}; for (const { d } of affNew) (byRoot[d.rootCause] = byRoot[d.rootCause] || []).push(d);
-    for (const [rid, kids] of Object.entries(byRoot)) {
-      if (roots.some(r => r.d.id === rid)) continue;
-      addInbox('warn', db.devices[rid], `${kids.length} جهاز متأثرين ورا ${label(db.devices[rid])}`, kids.map(label).join('، '));
-      if (T.notifyAffected) lines.push(`🟠 <b>متأثر:</b> ${kids.length} جهاز ورا ${escH(label(db.devices[rid]))}`);
+/* ---------- سياسات التنبيه: حماية من الرفرفة + كتم جهاز + أدوار صامتة + قوالب تليجرام ---------- */
+const isMutedDev = d => d && d.muteUntil && d.muteUntil > Date.now();
+const alertable = d => d && !isMutedDev(d) && (db.settings.alerts.roles?.[d.role] || 'all') !== 'none';
+function renderTpl(t, d, x = {}) {
+  const map = { name: label(d), ip: d.ip, site: siteName(d.siteId) ? ' — ' + siteName(d.siteId) : '', role: ROLES[d.role] || '', duration: x.duration || '', affected: x.aff ? `\n   ⚠️ متأثر بسببه ${x.aff} جهاز` : '', time: new Date().toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }) };
+  return String(t || '').replace(/\{(\w+)\}/g, (m, k) => k in map ? escH(map[k]) : m);
+}
+function evaluateAlerts(changed, now) {
+  const T = db.settings.telegram, A = db.settings.alerts; const lines = []; let crit = false;
+  // رجع: بنبعت «رجع» بس لو كنا بعتنا «واقع» — ولو رجع بسرعة تبقى رفرفة
+  for (const { d, ev, since } of changed) {
+    if (ev !== 'up') continue;
+    if (d.alerted) {
+      d.alerted = false; if (!alertable(d)) continue;
+      const dur = since ? fmtDur((now - since) / 1000) : '';
+      addInbox('ok', d, `${label(d)} رجع شغال ✅`, dur ? `${d.ip} — كان واقع ${dur}` : d.ip);
+      if (T.notifyUp) lines.push(renderTpl(T.tplUp, d, { duration: dur }));
+    } else {
+      d.flapTimes = (d.flapTimes || []).filter(t => now - t < 15 * 60e3); d.flapTimes.push(now);
+      if (d.flapTimes.length >= (A.flapCount || 3) && !(d.flapAlertAt && now - d.flapAlertAt < 30 * 60e3) && alertable(d)) {
+        d.flapAlertAt = now;
+        addInbox('warn', d, `${label(d)} بيفصل ويرجع 🔃`, `${d.ip} — فصل ${d.flapTimes.length} مرات في ربع ساعة`);
+        if (T.notifyFlap) lines.push(`🔃 <b>بيفصل ويرجع:</b> ${escH(label(d))} (${d.ip}) — ${d.flapTimes.length} مرات في ربع ساعة`);
+      }
     }
   }
-  for (const { d, since } of changed.filter(c => c.ev === 'up')) {
-    const dur = since ? fmtDur((Date.now() - since) / 1000) : '';
-    addInbox('ok', d, `${label(d)} رجع شغال ✅`, dur ? `${d.ip} — كان واقع ${dur}` : d.ip);
-    if (T.notifyUp) lines.push(`🟢 <b>رجع:</b> ${escH(label(d))} (${d.ip})${dur ? ' — كان واقع ' + dur : ''}`);
+  // واقع: بعد ما يفضل واقع المدة المحددة (حماية من الرفرفة)
+  const due = Object.values(db.devices).filter(d => isDown(d) && !d.paused && !d.alerted && now - (d.since || now) >= (A.flapSec || 0) * 1000);
+  for (const d of due) d.alerted = true;
+  const roots = due.filter(d => d.state === 'down');
+  for (const d of roots) {
+    if (!alertable(d)) continue;
+    const aff = descendants(d.id).filter(isDown);
+    addInbox('crit', d, `${label(d)} واقع 🔴`, `${d.ip}${siteName(d.siteId) ? ' — ' + siteName(d.siteId) : ''}${aff.length ? `\nمتأثر بسببه ${aff.length} جهاز: ${aff.slice(0, 12).map(label).join('، ')}${aff.length > 12 ? '…' : ''}` : ''}`);
+    if (T.notifyDown) { crit = true; lines.push(renderTpl(T.tplDown, d, { aff: aff.length })); }
+  }
+  const byRoot = {}; for (const d of due.filter(d => d.state === 'affected')) (byRoot[d.rootCause] = byRoot[d.rootCause] || []).push(d);
+  for (const [rid, kids] of Object.entries(byRoot)) {
+    if (roots.some(r => r.id === rid) || !db.devices[rid]) continue;
+    const k2 = kids.filter(alertable); if (!k2.length) continue;
+    addInbox('warn', db.devices[rid], `${k2.length} جهاز متأثرين ورا ${label(db.devices[rid])}`, k2.map(label).join('، '));
+    if (T.notifyAffected) lines.push(`🟠 <b>متأثر:</b> ${k2.length} جهاز ورا ${escH(label(db.devices[rid]))}`);
   }
   if (lines.length) queueTelegram(lines.join('\n'), crit);
 }
+const notifyChanges = changed => evaluateAlerts(changed, Date.now());
 
 /* ======================= صندوق الوارد + تليجرام ======================= */
+function audit(req, action, detail = '') {
+  db.audit.unshift({ at: Date.now(), user: req?.user?.username || 'النظام', action, detail: String(detail).slice(0, 300) });
+  if (db.audit.length > 3000) db.audit.length = 3000; saveDb();
+}
 function addInbox(lvl, d, title, body) {
   db.inbox.unshift({ id: uid(), at: Date.now(), lvl, deviceId: d?.id || null, title, body: body || '', read: false });
   if (db.inbox.length > 2000) db.inbox.length = 2000;
@@ -572,6 +616,14 @@ async function trafficTick() {
           } else if (o.running === false && running && (d.watchPorts || []).includes(name)) {
             addInbox('ok', d, `بورت ${name} رجع على ${label(d)}`, ''); if (db.settings.telegram.notifyPorts) queueTelegram(`🟢 <b>بورت رجع:</b> ${escH(name)} على ${escH(label(d))}`);
           }
+          if (o.t != null && rx >= o.rx && tx >= o.tx) {
+            // الاستهلاك اليومي والشهري لكل بورت
+            const U = (db.usage[d.id] = db.usage[d.id] || {}); const u = U[name] = U[name] || {};
+            const day = new Date().toISOString().slice(0, 10), mon = day.slice(0, 7);
+            if (u.d !== day) { u.d = day; u.drx = 0; u.dtx = 0; } if (u.m !== mon) { u.m = mon; u.mrx = 0; u.mtx = 0; u.qAlert = false; }
+            u.drx += rx - o.rx; u.dtx += tx - o.tx; u.mrx += rx - o.rx; u.mtx += tx - o.tx;
+            if (u.quotaGB > 0 && !u.qAlert && (u.mrx + u.mtx) / 1e9 >= u.quotaGB * 0.9) { u.qAlert = true; addInbox('warn', d, `باقة ${name} على ${label(d)} قربت تخلص`, `استهلكت ${((u.mrx + u.mtx) / 1e9).toFixed(1)} من ${u.quotaGB} جيجا`); queueTelegram(`📊 <b>الباقة قربت تخلص:</b> ${escH(name)} على ${escH(label(d))} — ${((u.mrx + u.mtx) / 1e9).toFixed(1)} من ${u.quotaGB} جيجا`); }
+          }
           Object.assign(o, { t: now, rx, tx, running, disabled, type: i.type, comment: i.comment || '' });
         }
         T.at = now;
@@ -613,6 +665,39 @@ async function runDiscovery(ranges, opts = {}) {
   saveDb();
 }
 // اكتشاف من جيران المايكروتك (MNDP/CDP/LLDP) — بيجيب الهوية والمنصة والماك والـ IP
+/* ---------- الأجهزة اللي بتعلن عن نفسها (MNDP المايكروتك + اكتشاف Ubiquiti + جيران المايكروتك) ---------- */
+function noteDetected(x) {
+  const key = x.mac || x.ip; if (!key) return;
+  const o = db.detected[key] = Object.assign(db.detected[key] || { firstSeen: Date.now() }, Object.fromEntries(Object.entries(x).filter(([, v]) => v != null && v !== '')));
+  o.lastSeen = Date.now();
+}
+function parseTlv(buf, start, hdr) {
+  const out = []; let i = start;
+  while (i + hdr + 2 <= buf.length) { const t = hdr === 2 ? buf.readUInt16BE(i) : buf[i]; const l = buf.readUInt16BE(i + hdr); out.push([t, buf.subarray(i + hdr + 2, i + hdr + 2 + l)]); i += hdr + 2 + l; }
+  return out;
+}
+const macStr = b => [...b].map(x => x.toString(16).padStart(2, '0')).join(':');
+let passiveOn = false;
+function startPassive() {
+  if (NATIVE() || passiveOn) return; passiveOn = true;
+  let dgram; try { dgram = require('dgram'); } catch { return; }
+  // MikroTik MNDP: الأجهزة بتبعت كل دقيقة على UDP 5678
+  try {
+    const m = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    m.on('message', (b, r) => { try { const x = { ip: r.address, via: 'MNDP (مايكروتك)', family: 'mikrotik' }; for (const [t, v] of parseTlv(b, 4, 2)) { if (t === 1 && v.length === 6) x.mac = macStr(v); if (t === 5) x.hostname = v.toString(); if (t === 7) x.firmware = 'RouterOS ' + v.toString(); if (t === 8) x.platform = v.toString(); if (t === 12) x.model = v.toString(); if (t === 17 && v.length === 4) x.ip = [...v].join('.'); } noteDetected(x); } catch {} });
+    m.on('error', () => {}); m.bind(5678, () => { try { m.setBroadcast(true); } catch {} });
+  } catch {}
+  // Ubiquiti discovery: بنسأل على UDP 10001 وهما بيردوا
+  try {
+    const u = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    u.on('message', (b, r) => { try { if (b.length < 4 || b[0] !== 1) return; const x = { ip: r.address, via: 'Ubiquiti', family: 'airos' }; for (const [t, v] of parseTlv(b, 4, 1)) { if ((t === 1 || t === 2) && v.length >= 6) x.mac = macStr(v.subarray(0, 6)); if (t === 2 && v.length >= 10) x.ip = [...v.subarray(6, 10)].join('.'); if (t === 3) x.firmware = v.toString(); if (t === 11) x.hostname = v.toString(); if (t === 12 || t === 20) x.model = v.toString(); if (t === 13) x.ssid = v.toString(); } noteDetected(x); } catch {} });
+    u.on('error', () => {});
+    u.bind(0, () => { try { u.setBroadcast(true); } catch {} const ask = () => { try { u.send(Buffer.from([1, 0, 0, 0]), 10001, '255.255.255.255'); } catch {} }; ask(); setInterval(ask, 120e3); });
+  } catch {}
+}
+async function neighborsToDetected() {
+  try { for (const n of await neighborDiscovery()) if (n.ip) noteDetected({ ip: n.ip, mac: n.mac, hostname: n.hostname, model: n.model, firmware: n.firmware, family: n.family, via: 'جيران ' + n.via }); } catch {}
+}
 async function neighborDiscovery() {
   const out = [];
   for (const d of Object.values(db.devices).filter(x => x.family === 'mikrotik' && x.state !== 'down')) {
@@ -689,6 +774,12 @@ const ACTIONS = {
   backupcfg: { name: 'نسخة من الإعدادات', families: ['openwrt', 'mikrotik'] },
   check: { name: 'فحص الاتصال', families: ['openwrt', 'realtek', 'ddwrt', 'airos', 'mikrotik', 'generic'] },
 };
+// مجموعات الفيرموير: لو جهاز سوفته/موديله بيطابق مجموعة ليها أمر ريستارت خاص، بنستخدمه
+function fwGroupOf(d) {
+  const txt = [d.firmware, d.model, d.hostname, d.title].filter(Boolean).join(' ').toLowerCase();
+  return (db.groups.firmware || []).find(g => g.match && txt.includes(String(g.match).toLowerCase())) || null;
+}
+const shq = x => `'${String(x).replace(/'/g, `'\\''`)}'`;
 async function doAction(d, action, cmd) {
   if (!ACTIONS[action]) throw new Error('أمر مش معروف');
   if (!ACTIONS[action].families.includes(d.family)) throw new Error(`مش متاح لـ ${FAMILIES[d.family]?.name || d.family}`);
@@ -709,6 +800,8 @@ async function doAction(d, action, cmd) {
       saveConfig(d, txt, 'json'); return `اتحفظت (${txt.length} حرف)`;
     }
   }
+  const fw = fwGroupOf(d);
+  if (action === 'reboot' && fw?.rebootCmd && d.family !== 'mikrotik') { await shellOn(d, `(command -v setsid >/dev/null 2>&1 && setsid sh -c ${shq('sleep 2; ' + fw.rebootCmd)} || nohup sh -c ${shq('sleep 2; ' + fw.rebootCmd)}) </dev/null >/dev/null 2>&1 & echo REBOOTING`, 15000).catch(e => { if (!/closed|timeout|ECONNRESET/i.test(e.message)) throw e; }); return `اتبعت أمر الريستارت (${fw.name})`; }
   if (action === 'reboot') { await shellOn(d, d.family === 'realtek' ? 'reboot' : REBOOT_SH, 15000).catch(e => { if (!/closed|timeout|ECONNRESET/i.test(e.message)) throw e; }); return 'اتبعت أمر الريستارت'; }
   if (action === 'wifi') return (await shellOn(d, d.family === 'openwrt' ? 'wifi reload 2>/dev/null || wifi; echo OK' : 'stopservice nas; stopservice wlconf; startservice wlconf; startservice nas; echo OK')).trim().slice(-500);
   if (action === 'backupcfg') { const txt = await shellOn(d, 'uci export 2>/dev/null', 30000); if (!/config /.test(txt)) throw new Error('مقدرش يقرا الإعدادات'); saveConfig(d, txt, 'uci'); return `اتحفظت (${txt.length} حرف)`; }
@@ -765,7 +858,8 @@ async function runBroadcast({ ids, delaySec = 30, by = 'manual', name = 'ريس�
           setTimeout(() => ros(d.ip, d.apiPort || 8728, c.user, c.pass, [['/system/reboot']], 6).catch(() => {}), Math.max(0, at - Date.now()));
           r.out = `خد الأمر — ريستارت بعد ${left} ثانية`;
         } else {
-          const cmd = d.family === 'realtek'
+          const fw = fwGroupOf(d); const rb = fw?.rebootCmd || 'reboot';
+          const cmd = fw?.rebootCmd ? `(command -v setsid >/dev/null 2>&1 && setsid sh -c ${shq('sleep ' + left + '; ' + rb)} || nohup sh -c ${shq('sleep ' + left + '; ' + rb)}) </dev/null >/dev/null 2>&1 & echo SCHED_OK` : d.family === 'realtek'
             ? `(sleep ${left}; reboot) </dev/null >/dev/null 2>&1 & echo SCHED_OK`
             : `(command -v setsid >/dev/null 2>&1 && setsid sh -c 'sleep ${left}; reboot' || nohup sh -c 'sleep ${left}; reboot') </dev/null >/dev/null 2>&1 & echo SCHED_OK`;
           const out = await shellOn(d, cmd, 15000);
@@ -1010,6 +1104,17 @@ async function l2Scan(by = 'manual') {
     l2Run.done++;
   });
   db.l2 = { at: Date.now(), by, res, errors, scanned: aps.length };
+  // تنبيه أوتوماتيك لو ظهر لوب جديد أو ماك مكرر جديد
+  try {
+    const seen = db.meta.l2Seen || { loops: [], dups: [] }; const L = loopReport(); const C = dupClusters(); const T = db.settings.telegram;
+    const loops = [...L.local, ...L.upstream]; const newLoops = loops.filter(x => !seen.loops.includes(x.id + ':' + x.lastTs));
+    for (const x of newLoops.filter(x => L.local.includes(x))) { addInbox('crit', db.devices[x.id], `لوب على ${x.name} 🔁`, `${x.ip}${x.ports.length ? ' — بورت ' + x.ports.join('، ') : ''}`); if (T.notifyLoop) queueTelegram(`🔁 <b>لوب:</b> ${escH(x.name)} (${x.ip})${x.ports.length ? ' — بورت ' + escH(x.ports.join('، ')) : ''}`, true); }
+    const upNew = newLoops.filter(x => L.upstream.includes(x));
+    if (upNew.length) { addInbox('crit', null, `لوب في الشبكة قبل ${upNew.length} أكسس 🔁`, L.source?.text || ''); if (T.notifyLoop) queueTelegram(`🔁 <b>لوب في الشبكة</b> قبل ${upNew.length} أكسس\n📍 ${escH(L.source?.text || '')}`, true); }
+    const newDups = C.filter(c => !seen.dups.includes(c.key));
+    for (const c of newDups) { addInbox('warn', db.devices[c.devices[0].id], `ماك مكرر على ${c.devices.length} أجهزة 🧬`, c.devices.map(d => `${d.name} (${d.ip})`).join('، ')); if (T.notifyLoop) queueTelegram(`🧬 <b>ماك مكرر:</b> ${c.devices.map(d => escH(d.name) + ' (' + d.ip + ')').join('، ')}`); }
+    db.meta.l2Seen = { loops: loops.map(x => x.id + ':' + x.lastTs), dups: C.map(c => c.key) };
+  } catch (e) { console.error('l2 alerts', e.message); }
   l2Run.running = false; saveDb();
 }
 // الماكات المكررة: أكتر من جهاز شغال بنفس الماك (غالبًا السوفت متنسخ من جهاز لجهاز بالماك)
@@ -1190,7 +1295,7 @@ function summary() {
 app.get('/api/state', auth(), (req, res) => res.json({
   ok: true, version: VERSION, network: db.settings.networkName, lastTick, intervalSec: db.settings.intervalSec,
   devices: Object.values(db.devices).map(pubDevice), sites: db.sites, summary: summary(),
-  stuckCount: db.stuck?.list?.length || 0, loopCount: (() => { try { const r = loopReport(); return r.local.length + r.upstream.length; } catch { return 0; } })(), dupCount: (() => { try { return dupClusters().length; } catch { return 0; } })(), apProblems: (db.apcheck?.list || []).filter(x => x.sev === 'crit' || x.sev === 'warn').length, unread: db.inbox.filter(i => !i.read).length, lastAlertAt: db.inbox[0]?.at || 0, critUnread: db.inbox.filter(i => !i.read && i.lvl === 'crit').length, queuePending: db.queue.filter(q => q.status === 'pending').length,
+  groupsMeta: { tags: db.groups.tags, roles: db.groups.roles }, detectedNew: (() => { const ips = new Set(Object.values(db.devices).map(d => d.ip)); return Object.values(db.detected).filter(x => !ips.has(x.ip) && Date.now() - x.lastSeen < 86400e3).length; })(), stuckCount: db.stuck?.list?.length || 0, loopCount: (() => { try { const r = loopReport(); return r.local.length + r.upstream.length; } catch { return 0; } })(), dupCount: (() => { try { return dupClusters().length; } catch { return 0; } })(), apProblems: (db.apcheck?.list || []).filter(x => x.sev === 'crit' || x.sev === 'warn').length, unread: db.inbox.filter(i => !i.read).length, lastAlertAt: db.inbox[0]?.at || 0, critUnread: db.inbox.filter(i => !i.read && i.lvl === 'crit').length, queuePending: db.queue.filter(q => q.status === 'pending').length,
   families: FAMILIES, roles: ROLES, actions: Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, v])), discovery: { running: disc.running, done: disc.done, total: disc.total },
   update: upd, jobsRunning: jobs.filter(j => j.running).length, user: { name: req.user.name, role: req.user.role },
 }));
@@ -1216,14 +1321,16 @@ app.post('/api/device', auth('operator'), (req, res) => {
   if (b.pass) d.pass = enc(b.pass);
   if (!d.family) d.family = 'generic';
   if (!d.role) d.role = 'other';
+  audit(req, b.id ? 'تعديل جهاز' : 'إضافة جهاز', `${label(d)} (${d.ip})`);
   saveDb(); res.json({ ok: true, id: d.id });
 });
 app.post('/api/device/delete', auth('admin'), (req, res) => {
+  audit(req, 'مسح أجهزة', [].concat(req.body.ids || req.body.id || []).map(id => db.devices[id] ? `${label(db.devices[id])} (${db.devices[id].ip})` : id).join('، '));
   for (const id of [].concat(req.body.ids || req.body.id || [])) { for (const x of Object.values(db.devices)) if (x.parentId === id) x.parentId = db.devices[id]?.parentId || null; delete db.devices[id]; delete db.history[id]; delete db.configs[id]; delete traffic[id]; }
   saveDb(); res.json({ ok: true });
 });
 app.post('/api/device/bulk', auth('operator'), (req, res) => {
-  const b = req.body; const ids = b.ids || [];
+  const b = req.body; const ids = b.ids || []; audit(req, 'تعديل جماعي', `${ids.length} جهاز`);
   for (const id of ids) { const d = db.devices[id]; if (!d) continue;
     if (b.siteId !== undefined) d.siteId = b.siteId || null;
     if (b.role) d.role = b.role;
@@ -1257,6 +1364,7 @@ app.get('/api/discover', auth(), (req, res) => res.json({ ok: true, running: dis
 app.post('/api/discover/neighbors', auth('operator'), async (req, res) => res.json({ ok: true, found: await neighborDiscovery() }));
 app.post('/api/discover/add', auth('operator'), (req, res) => {
   const items = (req.body.items || []).filter(x => isIp(x.ip));
+  audit(req, 'إضافة من الاكتشاف', `${items.length} جهاز`);
   const added = addDevices(items, { siteId: req.body.siteId || null, role: req.body.role || null, parentId: req.body.parentId || null, tags: req.body.tags || null });
   for (const d of added) d.discoveredAt = Date.now();
   res.json({ ok: true, added: added.length });
@@ -1286,6 +1394,7 @@ app.post('/api/ops/run', auth('operator'), async (req, res) => {
   const job = action === 'reboot' && req.body.broadcast
     ? await runBroadcast({ ids: resolveTarget(target).map(d => d.id), delaySec: Number(req.body.delaySec) || 30, by: req.user.username })
     : await runJob({ action, target, cmd, gapSec: Number(gapSec ?? 3), by: req.user.username });
+  audit(req, `${ACTIONS[action].name}${req.body.broadcast ? ' (للكل مرة واحدة)' : ''}`, `${job.total} جهاز${action === 'command' ? ' — ' + String(cmd || '').slice(0, 120) : ''}`);
   res.json({ ok: true, job: { id: job.id, total: job.total } });
 });
 app.get('/api/stuck', auth(), (req, res) => res.json({ ok: true, run: stuckRun, data: db.stuck || null, settings: db.settings.stuck }));
@@ -1293,17 +1402,85 @@ app.post('/api/stuck/scan', auth('operator'), (req, res) => { stuckScan(req.user
 app.post('/api/stuck/kick', auth('operator'), async (req, res) => {
   const items = req.body.all ? (db.stuck?.list || []).filter(x => !req.body.reason || x.reason === req.body.reason) : (req.body.items || []);
   if (!items.length) return res.json({ ok: false, error: 'مفيش عملاء معلّقين' });
-  const r = await kickMany(items); res.json({ ok: true, ...r });
+  const r = await kickMany(items); audit(req, 'فصل عملاء معلّقين', `${r.ok} عميل`); res.json({ ok: true, ...r });
 });
 app.post('/api/stuck/settings', auth('admin'), (req, res) => { const S = db.settings.stuck; const b = req.body; if (b.idleSec != null) S.idleSec = Math.max(30, Number(b.idleSec) || 300); if (b.autoEveryMin != null) S.autoEveryMin = Math.max(0, Number(b.autoEveryMin) || 0); if (b.autoKick != null) S.autoKick = !!b.autoKick; saveDb(); restartTimers(); res.json({ ok: true }); });
+
+/* ---------- المجموعات ---------- */
+app.get('/api/groups', auth(), (req, res) => {
+  const D = Object.values(db.devices); const G = db.groups;
+  const tags = [...new Set([...D.flatMap(d => d.tags || []), ...Object.keys(G.tags)])].sort().map(t => ({ name: t, color: G.tags[t]?.color || '', desc: G.tags[t]?.desc || '', count: D.filter(d => (d.tags || []).includes(t)).length }));
+  const roles = Object.entries(ROLES).map(([k, n]) => ({ key: k, name: n, color: G.roles[k]?.color || '', pingSec: db.settings.roleInt[k] || db.settings.intervalSec, alert: db.settings.alerts.roles[k] || 'all', count: D.filter(d => d.role === k).length }));
+  const sites = db.sites.map(x => ({ ...x, count: D.filter(d => d.siteId === x.id).length }));
+  const firmware = (G.firmware || []).map(g => ({ ...g, count: D.filter(d => fwGroupOf(d)?.id === g.id).length }));
+  const fws = {}; for (const d of D) { const f = (d.firmware || '').trim(); if (f) fws[f] = (fws[f] || 0) + 1; }
+  res.json({ ok: true, tags, roles, sites, firmware, seenFirmware: Object.entries(fws).sort((a, b) => b[1] - a[1]).slice(0, 40) });
+});
+app.post('/api/groups', auth('operator'), (req, res) => {
+  const b = req.body; const G = db.groups;
+  if (b.type === 'tag') { if (!b.name) return res.json({ ok: false, error: 'اكتب الاسم' }); if (b.delete) { delete G.tags[b.name]; for (const d of Object.values(db.devices)) d.tags = (d.tags || []).filter(t => t !== b.name); } else { if (b.rename && b.rename !== b.name) { for (const d of Object.values(db.devices)) d.tags = (d.tags || []).map(t => t === b.name ? b.rename : t); delete G.tags[b.name]; b.name = b.rename; } G.tags[b.name] = { color: b.color || '', desc: b.desc || '' }; } }
+  else if (b.type === 'role') { if (!ROLES[b.key]) return res.json({ ok: false, error: 'دور مش معروف' }); G.roles[b.key] = { color: b.color || '' }; if (b.pingSec) db.settings.roleInt[b.key] = Math.max(5, Number(b.pingSec)); if (b.alert) db.settings.alerts.roles[b.key] = b.alert === 'none' ? 'none' : 'all'; }
+  else if (b.type === 'firmware') {
+    G.firmware = G.firmware || [];
+    if (b.delete) G.firmware = G.firmware.filter(g => g.id !== b.id);
+    else { if (!String(b.name || '').trim() || !String(b.match || '').trim()) return res.json({ ok: false, error: 'اكتب الاسم والكلمة اللي في السوفت' }); let g = G.firmware.find(x => x.id === b.id); if (!g) { g = { id: uid() }; G.firmware.push(g); } Object.assign(g, { name: String(b.name).trim(), match: String(b.match).trim(), rebootCmd: String(b.rebootCmd || '').trim(), color: b.color || '', desc: b.desc || '' }); }
+  } else return res.json({ ok: false, error: 'نوع مش معروف' });
+  audit(req, 'مجموعات', `${b.type}: ${b.name || b.key || ''}${b.delete ? ' (مسح)' : ''}`);
+  saveDb(); res.json({ ok: true });
+});
+
+/* ---------- اختبار Ping ---------- */
+app.post('/api/ping/test', auth(), async (req, res) => {
+  const target = String(req.body.target || '').trim(); if (!isIp(target)) return res.json({ ok: false, error: 'اكتب IP صحيح' });
+  const count = Math.min(100, Math.max(1, Number(req.body.count) || 10)); const mode = req.body.mode === 'tcp' ? 'tcp' : 'icmp'; const port = Number(req.body.port) || 80; const to = Math.min(5000, Math.max(300, Number(req.body.timeout) || 1000));
+  const samples = [];
+  for (let i = 0; i < count; i++) { const t0 = Date.now(); const r = mode === 'tcp' ? await tcp(target, port, to) : await ping(target, to); samples.push(r == null ? null : Math.round(r * 10) / 10); const w = 400 - (Date.now() - t0); if (w > 0 && i < count - 1) await new Promise(z => setTimeout(z, w)); }
+  const ok = samples.filter(x => x != null); const avg = ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null;
+  const jitter = ok.length > 1 ? ok.slice(1).reduce((a, x, i) => a + Math.abs(x - ok[i]), 0) / (ok.length - 1) : 0;
+  const dev = Object.values(db.devices).find(d => d.ip === target);
+  res.json({ ok: true, target, mode, port, samples, sent: count, received: ok.length, loss: Math.round(100 * (count - ok.length) / count), min: ok.length ? Math.min(...ok) : null, max: ok.length ? Math.max(...ok) : null, avg: avg == null ? null : Math.round(avg * 10) / 10, jitter: Math.round(jitter * 10) / 10, device: dev ? { id: dev.id, name: label(dev) } : null });
+});
+
+/* ---------- كتم جهاز + سياسات التنبيه ---------- */
+app.post('/api/device/mute', auth('operator'), (req, res) => {
+  const d = db.devices[req.body.id]; if (!d) return res.json({ ok: false, error: 'مش موجود' });
+  const m = Number(req.body.minutes) || 0; d.muteUntil = m > 0 ? Date.now() + m * 60e3 : (m < 0 ? Date.now() + 3650 * 86400e3 : null);
+  audit(req, m ? 'كتم تنبيهات جهاز' : 'إلغاء كتم جهاز', `${label(d)} (${d.ip})${m > 0 ? ' — ' + m + ' دقيقة' : m < 0 ? ' — دايمًا' : ''}`); saveDb(); res.json({ ok: true });
+});
+app.get('/api/alerts/policy', auth(), (req, res) => res.json({ ok: true, alerts: db.settings.alerts, roleInt: db.settings.roleInt, l2: db.settings.l2, apcheckAuto: db.settings.apcheck.autoEveryMin || 0, tpl: { down: db.settings.telegram.tplDown, up: db.settings.telegram.tplUp }, notify: { flap: db.settings.telegram.notifyFlap, loop: db.settings.telegram.notifyLoop }, roles: ROLES, muted: Object.values(db.devices).filter(isMutedDev).map(d => ({ id: d.id, name: label(d), ip: d.ip, until: d.muteUntil })) }));
+app.post('/api/alerts/policy', auth('admin'), (req, res) => {
+  const b = req.body, A = db.settings.alerts, T = db.settings.telegram;
+  if (b.flapSec != null) A.flapSec = Math.max(0, Number(b.flapSec) || 0);
+  if (b.flapCount != null) A.flapCount = Math.max(2, Number(b.flapCount) || 3);
+  if (b.roles) for (const [k, v] of Object.entries(b.roles)) if (ROLES[k]) A.roles[k] = v === 'none' ? 'none' : 'all';
+  if (b.roleInt) for (const [k, v] of Object.entries(b.roleInt)) if (ROLES[k]) db.settings.roleInt[k] = Math.max(5, Number(v) || 30);
+  if (b.l2Every != null) db.settings.l2.autoEveryMin = Math.max(0, Number(b.l2Every) || 0);
+  if (b.apEvery != null) db.settings.apcheck.autoEveryMin = Math.max(0, Number(b.apEvery) || 0);
+  if (b.tplDown != null) T.tplDown = String(b.tplDown).slice(0, 500) || DEFAULT_SETTINGS.telegram.tplDown;
+  if (b.tplUp != null) T.tplUp = String(b.tplUp).slice(0, 500) || DEFAULT_SETTINGS.telegram.tplUp;
+  if (b.notifyFlap != null) T.notifyFlap = !!b.notifyFlap; if (b.notifyLoop != null) T.notifyLoop = !!b.notifyLoop;
+  audit(req, 'سياسات التنبيه', 'اتعدلت'); saveDb(); restartTimers(); res.json({ ok: true });
+});
+
+/* ---------- سجل العمليات + الرسم البياني + الأجهزة اللي ظهرت + الاستهلاك ---------- */
+app.get('/api/audit', auth('admin'), (req, res) => res.json({ ok: true, list: db.audit.slice(0, 1000) }));
+app.get('/api/series', auth(), (req, res) => { const h = Math.min(168, Number(req.query.hours) || 24); res.json({ ok: true, list: db.series.filter(x => x[0] > Date.now() - h * 3600e3) }); });
+app.get('/api/detected', auth(), (req, res) => {
+  const ips = new Set(Object.values(db.devices).map(d => d.ip)), macs = new Set(Object.values(db.devices).map(d => d.mac).filter(Boolean));
+  res.json({ ok: true, passive: !NATIVE(), list: Object.values(db.detected).map(x => ({ ...x, known: ips.has(x.ip) || (x.mac && macs.has(x.mac)) })).sort((a, b) => (a.known - b.known) || b.lastSeen - a.lastSeen) });
+});
+app.post('/api/detected/refresh', auth('operator'), async (req, res) => { await neighborsToDetected(); res.json({ ok: true }); });
+app.post('/api/detected/clear', auth('admin'), (req, res) => { db.detected = {}; saveDb(); res.json({ ok: true }); });
+app.get('/api/usage', auth(), (req, res) => res.json({ ok: true, usage: db.usage[req.query.id] || {} }));
+app.post('/api/usage/quota', auth('operator'), (req, res) => { const U = (db.usage[req.body.id] = db.usage[req.body.id] || {}); const u = U[req.body.iface] = U[req.body.iface] || {}; u.quotaGB = Math.max(0, Number(req.body.quotaGB) || 0); u.qAlert = false; saveDb(); res.json({ ok: true }); });
 app.get('/api/l2', auth(), (req, res) => { const loop = loopReport(); res.json({ ok: true, run: l2Run, at: db.l2?.at || null, scanned: db.l2?.scanned || 0, errors: db.l2?.errors || [], loop, dups: dupClusters() }); });
 app.post('/api/l2/scan', auth('operator'), (req, res) => { l2Scan(req.user.username); res.json({ ok: true }); });
 app.post('/api/l2/newmac', auth('operator'), async (req, res) => {
-  const ids = [].concat(req.body.ids || req.body.id || []); const out = [];
+  const ids = [].concat(req.body.ids || req.body.id || []); const out = []; audit(req, 'ماك جديد', ids.map(id => db.devices[id] ? label(db.devices[id]) : id).join('، '));
   for (const id of ids) { try { out.push({ id, ok: true, mac: await newMac(id) }); } catch (e) { out.push({ id, ok: false, error: e.message }); } }
   res.json({ ok: true, results: out });
 });
-app.post('/api/l2/loop', auth('operator'), async (req, res) => { try { res.json({ ok: true, msg: await loopAction(req.body.id, req.body.action, req.body.port) }); } catch (e) { res.json({ ok: false, error: e.message }); } });
+app.post('/api/l2/loop', auth('operator'), async (req, res) => { audit(req, 'لوب: ' + req.body.action, `${label(db.devices[req.body.id])}${req.body.port ? ' — ' + req.body.port : ''}`); try { res.json({ ok: true, msg: await loopAction(req.body.id, req.body.action, req.body.port) }); } catch (e) { res.json({ ok: false, error: e.message }); } });
 app.get('/api/smart', auth(), (req, res) => { const S = db.settings.smart; const L = smartList(S); const live = smartLast && jobs.find(j => j.id === smartLast.jobId); res.json({ ok: true, settings: S, count: L.length, up: L.filter(d => d.state === 'up').length, last: db.meta.smartLast || null, job: live || null }); });
 app.post('/api/smart', auth('admin'), (req, res) => {
   const b = req.body; const S = db.settings.smart;
@@ -1314,9 +1491,10 @@ app.post('/api/smart', auth('admin'), (req, res) => {
   for (const k of ['gapSec', 'minUptimeH', 'delaySec']) if (b[k] != null) S[k] = Math.max(0, Number(b[k]) || 0);
   if (b.mode) S.mode = b.mode === 'chain' ? 'chain' : 'all'; S.delaySec = Math.max(10, S.delaySec || 30);
   if (b.siteId != null) S.siteId = b.siteId;
+  audit(req, 'إعدادات الريستارت الذكي', `${S.enabled ? 'شغال' : 'متوقف'} — ${S.times.join('، ')}`);
   saveDb(); res.json({ ok: true });
 });
-app.post('/api/smart/run', auth('admin'), async (req, res) => { const j = await runSmart(req.user.username); res.json(j ? { ok: true, total: j.total } : { ok: false, error: 'مفيش أجهزة شغالة تتعمل' }); });
+app.post('/api/smart/run', auth('admin'), async (req, res) => { audit(req, 'تشغيل الريستارت الذكي يدوي'); const j = await runSmart(req.user.username); res.json(j ? { ok: true, total: j.total } : { ok: false, error: 'مفيش أجهزة شغالة تتعمل' }); });
 app.get('/api/apcheck', auth(), (req, res) => res.json({ ok: true, run: apRun, data: db.apcheck || null, settings: db.settings.apcheck }));
 app.post('/api/apcheck/scan', auth('operator'), (req, res) => { apCheck(req.user.username); res.json({ ok: true }); });
 // نطق عربي للإشعارات الصوتية (للأجهزة اللي مفيهاش صوت عربي متسطب)
@@ -1356,6 +1534,7 @@ app.post('/api/settings', auth('admin'), (req, res) => {
   if (Array.isArray(b.ranges)) S.ranges = b.ranges.map(String).map(s => s.trim()).filter(r => expandRange(r).length);
   if (Array.isArray(b.creds)) S.creds = b.creds.filter(c => c.user).map((c, i) => ({ family: c.family || 'any', user: String(c.user).trim(), pass: c.pass ? enc(c.pass) : c.empty ? '' : (c.keep != null && S.creds[c.keep] ? S.creds[c.keep].pass : '') }));
   if (b.telegram) { const T = S.telegram; for (const k of ['enabled', 'notifyDown', 'notifyUp', 'notifyAffected', 'notifyPorts', 'notifyReboot']) if (b.telegram[k] != null) T[k] = !!b.telegram[k]; for (const k of ['chatId', 'quietFrom', 'quietTo']) if (b.telegram[k] != null) T[k] = String(b.telegram[k]).trim(); if (b.telegram.token && b.telegram.token !== '••••••') T.token = enc(b.telegram.token.trim()); }
+  audit(req, 'الإعدادات', 'اتعدلت');
   saveDb(); restartTimers(); res.json({ ok: true });
 });
 app.post('/api/telegram/test', auth('admin'), async (req, res) => res.json(await tgSend(`✅ <b>تجربة تنبيهات ${APP}</b>\n${escH(db.settings.networkName)}\n${CREDIT}`)));
@@ -1369,6 +1548,7 @@ app.post('/api/users', auth('admin'), (req, res) => {
   if (username) u.username = username; u.name = String(b.name || username || u.name); u.role = LEVEL[b.role] != null ? b.role : 'viewer';
   if (u.id === req.user.id) u.role = 'admin';
   u.disabled = u.id === req.user.id ? false : !!b.disabled; if (b.password) u.pass = hashPass(b.password);
+  audit(req, 'الحسابات', `${b.delete ? 'مسح' : 'حفظ'} ${b.username || ''}`);
   saveDb(); res.json({ ok: true });
 });
 
@@ -1377,7 +1557,7 @@ app.post('/api/backup/export', auth('admin'), (req, res) => {
   res.json({ ok: true, name: `MSaeed-Core-${new Date().toISOString().slice(0, 10)}.mscbak`, data: packBackup(p) });
 });
 app.post('/api/backup/restore', auth('admin'), (req, res) => {
-  try { const x = unpackBackup(String(req.body.data || ''), String(req.body.password || '')); localBackup('before-restore'); applyRestore(x); res.json({ ok: true, restart: !NATIVE() && process.env.MSC_LAUNCHER === '1' }); }
+  try { const x = unpackBackup(String(req.body.data || ''), String(req.body.password || '')); localBackup('before-restore'); applyRestore(x); audit(req, 'استرجاع باك أب', 'من ملف'); res.json({ ok: true, restart: !NATIVE() && process.env.MSC_LAUNCHER === '1' }); }
   catch (e) { res.json({ ok: false, error: e.message }); }
 });
 app.get('/api/backups', auth('admin'), (req, res) => res.json({ ok: true, files: (fs.readdirSync(BACKUP_DIR) || []).filter(f => f.endsWith('.mscbak')).sort().reverse().map(f => ({ f, size: fs.statSync(path.join(BACKUP_DIR, f)).size })) }));
@@ -1428,16 +1608,18 @@ app.get('/api/update', auth(), (req, res) => res.json({ ok: true, version: VERSI
 app.post('/api/update', auth('admin'), async (req, res) => res.json({ ok: true, version: VERSION, ...(await checkUpdate(true)) }));
 
 /* ======================= التشغيل ======================= */
-let tStuck = null, tMon = null, tTraffic = null, tSched = null, tQueue = null;
+let tL2 = null, tAp = null, tStuck = null, tMon = null, tTraffic = null, tSched = null, tQueue = null;
 function restartTimers() {
   clearInterval(tMon); clearInterval(tTraffic); clearInterval(tSched); clearInterval(tQueue);
-  tMon = setInterval(monitorTick, db.settings.intervalSec * 1000);
+  tMon = setInterval(monitorTick, 5000);
   tTraffic = setInterval(trafficTick, db.settings.trafficSec * 1000);
   tSched = setInterval(scheduleTick, 20000);
   clearInterval(tStuck); const sm = db.settings.stuck.autoEveryMin; if (sm > 0) tStuck = setInterval(() => stuckScan('auto'), sm * 60e3);
   tQueue = setInterval(flushQueue, 15000);
+  clearInterval(tL2); const lm = db.settings.l2.autoEveryMin; if (lm > 0) tL2 = setInterval(() => l2Scan('auto'), lm * 60e3);
+  clearInterval(tAp); const am = db.settings.apcheck.autoEveryMin; if (am > 0) tAp = setInterval(() => apCheck('auto'), am * 60e3);
 }
-function startEngine() { restartTimers(); setTimeout(monitorTick, 1200); setTimeout(trafficTick, 3000); }
+function startEngine() { restartTimers(); setTimeout(monitorTick, 1200); setTimeout(trafficTick, 3000); startPassive(); setTimeout(neighborsToDetected, 20000); setInterval(neighborsToDetected, 10 * 60e3); }
 function startServer() {
   const srv = app.listen(PORT, '0.0.0.0', () => {
     console.log(`${APP} ${VERSION} شغال على http://localhost:${PORT} — ${CREDIT}`);

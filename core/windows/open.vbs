@@ -1,4 +1,4 @@
-' M saeed Core - فتح البرنامج في كروم (ويشغّله لو مش شغال) — المبرمج محمد سعيد 01123840671
+' M saeed Core - فتح البرنامج في كروم (ويشغّله لو مش شغال) — M saeed 01123840671
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 dir = fso.GetParentFolderName(WScript.ScriptFullName)

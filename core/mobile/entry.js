@@ -1,5 +1,5 @@
 // محرك M saeed Core جوه تطبيق الموبايل — نفس server.js بالظبط، والشبكة بتعدي على التطبيق (Java)
-// المبرمج محمد سعيد — واتساب 01123840671
+// M saeed — واتساب 01123840671
 'use strict';
 const S = require('./shims');
 globalThis.Buffer = globalThis.Buffer || S.Buffer;

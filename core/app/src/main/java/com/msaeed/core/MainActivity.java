@@ -1,7 +1,7 @@
 package com.msaeed.core;
 
 // M saeed Core — تطبيق الموبايل
-// المبرمج محمد سعيد — واتساب 01123840671
+// M saeed — واتساب 01123840671
 
 import android.app.Activity;
 import android.content.Context;

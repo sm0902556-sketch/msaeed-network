@@ -1,7 +1,7 @@
 package com.msaeed.core;
 
 // بيخلي التطبيق شغال في الخلفية علشان المراقبة والإنذار مايقفوش والموبايل مقفول
-// المبرمج محمد سعيد — واتساب 01123840671
+// M saeed — واتساب 01123840671
 
 import android.app.Notification;
 import android.app.PendingIntent;

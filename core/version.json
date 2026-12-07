@@ -1,11 +1,11 @@
 {
- "version": "1.5.1",
- "notes": "سبب فشل الريستارت بقى بيظهر بالعربي، والجهاز الواقع بيتخطى",
+ "version": "1.6.0",
+ "notes": "واجهة متنظمة بأقسام + المجموعات + اختبار Ping + سياسات التنبيه وكتم جهاز + سجل العمليات + رسم بياني + أجهزة ظهرت على الشبكة + استهلاك الباقة + فحص لوب أوتوماتيك",
  "files": {
-  "server.js": "5fe7578542df1097e39739a9346d4a2bc7e40c60db21eb1c82173da6153e8c9a",
-  "package.json": "3c75ff73eebf18500fb16d80de7216fba168d18150e040640ac2ed9b959333fc",
-  "public/index.html": "e9435204512bbd7036bde8c52c9b7e7e99901493625974fb41325ca32d108ab0",
-  "public/engine.js": "596e22fd98f86c469c59447ee77fc16a65e45575ad9bb5183c11eea3ffacce81",
+  "server.js": "0c70e46fb7067be2a9e710bcdca26e586ce833e29d21a7f5d0a006f78f7c34c8",
+  "package.json": "7288c2a64a28d84422ef31e5438a49d202819a68dd6ee264a6ab479ec2c5fac1",
+  "public/index.html": "0cba1572fa9a1bae25916617b5bf5f31ec72933563634155cc696686f9ef6151",
+  "public/engine.js": "a8bf2e267f414238596f4e99b435a3fb95383f76415f81d1223ceedea45b3e74",
   "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }

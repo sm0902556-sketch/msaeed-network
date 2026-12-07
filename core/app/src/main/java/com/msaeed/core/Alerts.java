@@ -1,7 +1,7 @@
 package com.msaeed.core;
 
 // الإشعارات الصوتية على الموبايل: إشعار بصوت المنبه للواقع، صوت عادي للباقي، ونطق بالعربي
-// المبرمج محمد سعيد — واتساب 01123840671
+// M saeed — واتساب 01123840671
 
 import android.app.Notification;
 import android.app.NotificationChannel;

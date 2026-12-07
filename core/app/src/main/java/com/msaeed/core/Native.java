@@ -2,7 +2,7 @@ package com.msaeed.core;
 
 // الحاجات اللي محرك M saeed Core (engine.js) محتاجها من الموبايل:
 // ملفات، Ping، فحص بورت، HTTP، SSH، تلنت، RouterOS API، وتحديث الواجهة
-// المبرمج محمد سعيد — واتساب 01123840671
+// M saeed — واتساب 01123840671
 
 import android.content.ContentValues;
 import android.content.Context;
