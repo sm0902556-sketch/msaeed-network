@@ -1,6 +1,6 @@
 {
   "name": "msaeed-network",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "M saeed Network — لوحة مراقبة وإدارة الشبكة — المبرمج محمد سعيد 01123840671",
   "main": "server.js",
   "scripts": { "start": "node server.js", "owner": "node server.js" },
