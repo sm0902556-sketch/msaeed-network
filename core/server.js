@@ -1098,6 +1098,20 @@ app.post('/api/stuck/kick', auth('operator'), async (req, res) => {
 app.post('/api/stuck/settings', auth('admin'), (req, res) => { const S = db.settings.stuck; const b = req.body; if (b.idleSec != null) S.idleSec = Math.max(30, Number(b.idleSec) || 300); if (b.autoEveryMin != null) S.autoEveryMin = Math.max(0, Number(b.autoEveryMin) || 0); if (b.autoKick != null) S.autoKick = !!b.autoKick; saveDb(); restartTimers(); res.json({ ok: true }); });
 app.get('/api/apcheck', auth(), (req, res) => res.json({ ok: true, run: apRun, data: db.apcheck || null, settings: db.settings.apcheck }));
 app.post('/api/apcheck/scan', auth('operator'), (req, res) => { apCheck(req.user.username); res.json({ ok: true }); });
+// نطق عربي للإشعارات الصوتية (للأجهزة اللي مفيهاش صوت عربي متسطب)
+const ttsCache = new Map();
+app.get('/api/tts', auth(), async (req, res) => {
+  const t = String(req.query.t || '').slice(0, 200).trim(); if (!t) return res.status(400).json({ ok: false });
+  try {
+    let buf = ttsCache.get(t);
+    if (!buf) {
+      const r = await fetch('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ar&q=' + encodeURIComponent(t), { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://translate.google.com/' }, signal: AbortSignal.timeout(10000) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      buf = Buffer.from(await r.arrayBuffer()); ttsCache.set(t, buf); if (ttsCache.size > 300) ttsCache.delete(ttsCache.keys().next().value);
+    }
+    res.setHeader('Content-Type', 'audio/mpeg'); res.setHeader('Cache-Control', 'private, max-age=86400'); res.end(buf);
+  } catch (e) { res.status(502).json({ ok: false, error: e.message }); }
+});
 app.get('/api/ops/jobs', auth(), (req, res) => res.json({ ok: true, live: jobs, history: db.jobs.slice(0, 40) }));
 app.get('/api/schedules', auth(), (req, res) => res.json({ ok: true, list: db.schedules }));
 app.post('/api/schedules', auth('admin'), (req, res) => {

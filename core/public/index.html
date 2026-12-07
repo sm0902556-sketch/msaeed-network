@@ -155,12 +155,12 @@ function render() {
   if (!ST) return;
   const nav = cls => PAGES.map(([k, ic, t]) => `<button class="${cls} ${PAGE === k ? 'on' : ''}" onclick="go('${k}')"><span class="ic">${ic}</span>${t}${k === 'alerts' ? `<span class="bd" data-bd="alerts" style="${ST.unread ? '' : 'display:none'}">${ST.unread || ''}</span>` : ''}${k === 'stuck' && ST.stuckCount ? `<span class="bd" style="background:var(--aff)">${ST.stuckCount}</span>` : ''}${k === 'apcheck' && ST.apProblems ? `<span class="bd" style="background:var(--aff)">${ST.apProblems}</span>` : ''}</button>`).join('');
   $('#root').innerHTML = `<div class="app"><nav class="side"><div class="brand"><div class="logo">MS</div><div><b>M saeed Core</b><small>${esc(ST.network)}</small></div></div>${nav('nv')}
-  <div class="sp"></div><button class="nv" onclick="toggleTheme()"><span class="ic">🌓</span>${document.documentElement.classList.contains('light') ? 'الوضع الداكن' : 'الوضع الفاتح'}</button>
+  <div class="sp"></div><button class="nv" id="sndSide" onclick="muteMenu()"><span class="ic">${isMuted() ? '🔇' : '🔊'}</span>${isMuted() ? muteText() : 'الصوت شغال'}</button><button class="nv" onclick="toggleTheme()"><span class="ic">🌓</span>${document.documentElement.classList.contains('light') ? 'الوضع الداكن' : 'الوضع الفاتح'}</button>
   <div class="credit" style="margin-top:6px">المبرمج محمد سعيد<br><a href="https://wa.me/201123840671" target="_blank">01123840671</a></div></nav>
   <main id="page"></main></div><nav class="bot">${nav('')}</nav>`;
   renderPage();
 }
-function head(title, extra = '') { const on = SND.get().on; return `<div class="top"><h1>${title}</h1>${extra}<button class="btn sm" id="sndBtn" onclick="SND.toggle()" title="الإشعارات الصوتية">${on ? (audioOk() ? '🔊' : '🔈 اضغط لتفعيل الصوت') : '🔇'}</button><button class="btn sm" onclick="toggleTheme()" title="الثيم">🌓</button></div>`; }
+function head(title, extra = '') { return `<div class="top"><h1>${title}</h1>${extra}<button class="btn sm" id="sndBtn" onclick="muteMenu()" title="الصوت والكتم">${sndLabel()}</button><button class="btn sm" onclick="toggleTheme()" title="الثيم">🌓</button></div>`; }
 function renderPage() {
   const el = $('#page'); if (!el) return;
   const f = { home: pHome, devices: pDevices, stuck: pStuck, apcheck: pApcheck, map: pMap, discover: pDiscover, alerts: pAlerts, traffic: pTraffic, ops: pOps, settings: pSettings }[PAGE] || pHome;
@@ -514,10 +514,10 @@ async function saveSched(id) { const b = { id: id || undefined, name: $('#s_n').
 /* ---------- الإشعارات الصوتية ---------- */
 // الإعدادات دي محفوظة على الجهاز ده بس (كل كمبيوتر/موبايل ليه إعداده)
 const SND = {
-  def: { on: true, voice: true, crit: true, up: true, warn: false, repeat: true, repeatSec: 60, vol: 0.9, sys: true, bg: true },
+  def: { on: true, muteUntil: 0, voice: true, crit: true, up: true, warn: false, repeat: true, repeatSec: 60, vol: 0.9, sys: true, bg: true },
   get() { try { return Object.assign({}, this.def, JSON.parse(localStorage.getItem('msc_snd') || '{}')); } catch { return Object.assign({}, this.def); } },
   set(o) { const v = Object.assign(this.get(), o); try { localStorage.setItem('msc_snd', JSON.stringify(v)); } catch {} if (window.MSC && MSC.keepAlive) try { MSC.keepAlive(!!v.bg); } catch {} return v; },
-  toggle() { const v = this.set({ on: !this.get().on }); unlockAudio(); if (v.on) { playKind('ok'); toast('🔊 الإشعارات الصوتية شغالة'); } else toast('🔇 الصوت اتقفل'); renderPage(); },
+  toggle() { if (isMuted()) return setMute(0); const v = this.set({ on: !this.get().on }); unlockAudio(); if (v.on) { playKind('ok'); toast('🔊 الإشعارات الصوتية شغالة'); } else toast('🔇 الصوت اتقفل'); renderPage(); },
 };
 const NATIVE_SND = () => !!(window.MSC && MSC.notify);
 let ACTX = null;
@@ -535,11 +535,47 @@ function playKind(k) {
   else if (k === 'ok') tones([[660, .14], [880, .14], [1175, .32]]);                                                                      // رجع
   else tones([[740, .18], [0, .08], [740, .18]], 'triangle');                                                                              // تنبيه
 }
+
+// الكتم من جوه البرنامج: ربع ساعة / ساعة / لحد الصبح / لحد ما أرجّعه
+const isMuted = () => { const S = SND.get(); return !S.on || (S.muteUntil && S.muteUntil > Date.now()); };
+const hm = t => new Date(t).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
+const muteText = () => { const S = SND.get(); return !S.on ? 'الصوت مكتوم' : `مكتوم لحد ${hm(S.muteUntil)}`; };
+const sndLabel = () => isMuted() ? '🔇 ' + muteText() : (audioOk() ? '🔊' : '🔈 اضغط لتفعيل الصوت');
+function stopSound() { try { speechSynthesis.cancel(); } catch {} try { if (TTSA) { TTSA.pause(); TTSA = null; } TTSQ = []; } catch {} try { if (window.MSC && MSC.stopSpeak) MSC.stopSpeak(); } catch {} }
+function setMute(min) {
+  unlockAudio();
+  if (min === 0) { SND.set({ on: true, muteUntil: 0 }); toast('🔊 الصوت رجع شغال'); playKind('ok'); }
+  else if (min === -1) { SND.set({ on: false, muteUntil: 0 }); stopSound(); toast('🔇 الصوت مكتوم لحد ما ترجّعه'); }
+  else { let until = Date.now() + min * 60e3; if (min === 'morning') { const d = new Date(); d.setHours(8, 0, 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1); until = +d; } SND.set({ on: true, muteUntil: until }); stopSound(); toast('🔇 مكتوم لحد ' + hm(until)); }
+  closeModal(); render();
+}
+function muteMenu() {
+  unlockAudio();
+  modal(`<h3>🔊 الصوت والكتم</h3><div class="muted sm" style="margin-bottom:12px">${isMuted() ? 'دلوقتي: <b>' + muteText() + '</b>' : 'الصوت شغال — الإنذار هيرن والتنبيه هيتقال بالعربي'}</div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+   <button class="btn" onclick="setMute(15)">🔇 ربع ساعة</button><button class="btn" onclick="setMute(60)">🔇 ساعة</button><button class="btn" onclick="setMute(180)">🔇 3 ساعات</button>
+   <button class="btn" onclick="setMute('morning')">🌙 لحد الصبح (8)</button><button class="btn r" onclick="setMute(-1)">🔇 كتم لحد ما أرجّعه</button>${isMuted() ? `<button class="btn p" onclick="setMute(0)">🔊 شغّل الصوت</button>` : ''}
+  </div><div class="row" style="margin-top:14px"><button class="btn sm" onclick="closeModal();STAB='sound';go('settings')">⚙️ إعدادات الصوت</button><button class="btn sm" onclick="closeModal()">إغلاق</button></div>`);
+}
+// نطق عربي: صوت عربي من الجهاز لو موجود، وإلا صوت عربي من النت عن طريق البرنامج (مش بيقرا بصوت إنجليزي أبدًا)
+let TTSQ = [], TTSA = null;
+function playTtsQueue() {
+  if (TTSA || !TTSQ.length) return; const t = TTSQ.shift();
+  const a = new Audio((LOCAL ? '' : '/') + 'api/tts?t=' + encodeURIComponent(t)); a.volume = SND.get().vol; TTSA = a;
+  const next = () => { TTSA = null; playTtsQueue(); }; a.onended = next; a.onerror = next; a.play().catch(next);
+}
+function arVoice() { try { return speechSynthesis.getVoices().find(x => /^ar/i.test(x.lang)); } catch { return null; } }
+try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch {}
 const clean = t => String(t || '').replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, '').replace(/\s+/g, ' ').trim();
 function speak(text) {
-  text = clean(text); if (!text) return;
+  text = clean(text); if (!text || isMuted()) return;
   if (window.MSC && MSC.speak) { try { MSC.speak(text); } catch {} return; }
-  try { const u = new SpeechSynthesisUtterance(text); const v = speechSynthesis.getVoices().find(x => /^ar/i.test(x.lang)); if (v) u.voice = v; u.lang = v ? v.lang : 'ar-EG'; u.rate = 0.95; u.volume = SND.get().vol; setTimeout(() => speechSynthesis.speak(u), 2600); } catch {}
+  const v = arVoice();
+  if (v) { try { const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = 0.95; u.volume = SND.get().vol; setTimeout(() => speechSynthesis.speak(u), 2600); } catch {} return; }
+  if (LOCAL) return;
+  // كل جملة لوحدها (الحد 180 حرف)
+  const parts = []; for (const sen of text.split(/(?<=[.،!؟])\s+/)) { let x = sen; while (x.length > 180) { parts.push(x.slice(0, 180)); x = x.slice(180); } if (x.trim()) parts.push(x); }
+  setTimeout(() => { TTSQ.push(...parts); playTtsQueue(); }, 2600);
 }
 function sysNotify(a) {
   const S = SND.get(); if (!S.sys) return;
@@ -554,10 +590,10 @@ async function checkAlerts(force) {
   if (ST.lastAlertAt > LASTA || force) {
     let r; try { r = await api('inbox'); } catch { return; }
     const fresh = r.list.filter(a => a.at > LASTA).reverse(); LASTA = Math.max(LASTA, ...r.list.map(a => a.at)); try { localStorage.setItem('msc_lasta', LASTA); } catch {}
-    if (S.on && fresh.length) announce(fresh);
+    if (!isMuted() && fresh.length) announce(fresh);
   }
   // تكرار الإنذار طول ما فيه أجهزة واقعة ولسه ماشفتش التنبيهات
-  if (S.on && S.repeat && ST.critUnread && ST.summary.down > 0 && Date.now() - lastRing > S.repeatSec * 1000) { lastRing = Date.now(); if (NATIVE_SND()) { try { MSC.alarm(); } catch {} } else playKind('crit'); if (S.voice) speak(`لسه فيه ${ST.summary.down} جهاز واقع`); }
+  if (!isMuted() && S.repeat && ST.critUnread && ST.summary.down > 0 && Date.now() - lastRing > S.repeatSec * 1000) { lastRing = Date.now(); if (NATIVE_SND()) { try { MSC.alarm(); } catch {} } else playKind('crit'); if (S.voice) speak(`لسه فيه ${ST.summary.down} جهاز واقع`); }
 }
 function announce(list) {
   const S = SND.get();

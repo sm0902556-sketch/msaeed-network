@@ -1,11 +1,11 @@
 {
- "version": "1.2.0",
- "notes": "زرارين جداد: الأجهزة المعلّقة (فصل المعلّقين) وفحص الأكسسات (ريستارت للي فيه مشكلة أو جماعي)",
+ "version": "1.2.1",
+ "notes": "نطق التنبيهات بالعربي + كتم الصوت من جوه البرنامج",
  "files": {
-  "server.js": "806f76a6414d829927a80d47268f7addfc22909e869add202a5831d11abfed5e",
-  "package.json": "5877b93f4cecbf323ee9b242bc7aea47e551d1b75cc0ffdae3d49062b3c6ff53",
-  "public/index.html": "7ba0f59b794ddd396d4ea53685490ff201fb2edbda381f4db03446b756c9f4c7",
-  "public/engine.js": "685daf30dcc3df99a4142eacd6385a54dacde663cdee081559490b2ccea1947c",
+  "server.js": "81b4d98985bc4b05d05cbc1ecf749d90bfad71c87c1903555fecff105b8550c2",
+  "package.json": "a8c1545571ccba65f1c75f15e60c70ba67c54baaffc2d19548960568de4ddc3f",
+  "public/index.html": "ada18c629fb6f006382e13e819a7d2bfe0332510e770be5e46b95e57ccc029ad",
+  "public/engine.js": "eecdb339fea53f53d6e0db0d0a65ab0d3bbac9771751c140ee6cae1003d380a4",
   "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
