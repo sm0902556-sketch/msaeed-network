@@ -79,7 +79,7 @@ const DEFAULT_SETTINGS = {
   alerts: { flapSec: 60, flapCount: 3, roles: { client: 'none' } },
   roleInt: { core: 10, router: 15, switch: 20, ap: 30, bridge: 20, server: 20, client: 60, other: 30 },
   l2: { autoEveryMin: 15 },
-  autoBackup: true, keepBackups: 30,
+  autoBackup: true, keepBackups: 30, requireLogin: false,
   stuck: { idleSec: 300, autoEveryMin: 0, autoKick: false },
   smart: { enabled: false, times: ['04:00'], days: [], families: ['openwrt', 'ddwrt', 'airos', 'realtek'], siteId: '', gapSec: 5, minUptimeH: 0, verify: true, mode: 'all', delaySec: 30 },
   apcheck: { lossPct: 10, slowMs: 80, maxLoad: 2, maxMemPct: 85, flaps: 3, oldDays: 20, stuckPerAp: 3 },
@@ -101,6 +101,7 @@ function normalizeDb(x) {
   for (const u of x.users || []) if (u.name === 'المبرمج محمد سعيد') u.name = 'M saeed';
   // النسخ القديمة (اللي فيها أجهزة) معدّية على الإعداد الأولي خلاص
   if (x.meta.setupDone == null) x.meta.setupDone = Object.keys(x.devices || {}).length > 0;
+  if (x.meta.loginRemoved == null) { x.settings.requireLogin = false; x.meta.loginRemoved = true; }
   if (!x.meta.rangesRestored) { if (!x.settings.ranges.length && Object.values(x.devices || {}).some(d => /^192\.168\.(15|16|17|18|20|30|35|40|50|60|70|80|90|100)\./.test(d.ip))) x.settings.ranges = MY_RANGES.slice(); x.meta.rangesRestored = true; }
   x.groups = x.groups || { tags: {}, roles: {}, firmware: [] }; x.audit = x.audit || []; x.series = x.series || []; x.detected = x.detected || {}; x.usage = x.usage || {};
   if (!x.meta.installId) x.meta.installId = 'MSC-' + crypto.randomBytes(4).toString('hex').toUpperCase();
@@ -1244,7 +1245,9 @@ app.use(express.json({ limit: '40mb' }));
 // الصفحة دايمًا آخر نسخة (من غير كاش قديم في المتصفح)
 app.use(express.static(path.join(__dirname, 'public'), { setHeaders: (res, f) => { if (/\.(html|js|json)$/.test(f)) res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate'); } }));
 const getTok = req => (req.headers.cookie || '').match(/msc_s=([a-f0-9]+)/)?.[1];
+const OWNER = { id: 'owner', username: 'owner', name: 'المدير', role: 'admin', virtual: true };
 function getUser(req) {
+  if (!db.settings.requireLogin) return OWNER; // البرنامج مفتوح من غير تسجيل دخول
   const tok = getTok(req); const s = tok && db.sessions[tok]; if (!s || s.exp < Date.now()) return null;
   return db.users.find(u => u.id === s.uid && !u.disabled) || null;
 }
@@ -1260,7 +1263,7 @@ function newSession(res, u) {
   saveDb(); res.setHeader('Set-Cookie', `msc_s=${tok}; HttpOnly; Path=/; Max-Age=${30 * 86400}; SameSite=Lax`);
 }
 const defaultCreds = () => db.users.some(u => u.username === 'admin' && !u.disabled && checkPass('admin', u.pass));
-app.get('/api/hello', (req, res) => res.json({ ok: true, app: APP, version: VERSION, needsAdmin: !db.users.length, defaultLogin: defaultCreds(), credit: CREDIT }));
+app.get('/api/hello', (req, res) => res.json({ ok: true, app: APP, version: VERSION, openMode: !db.settings.requireLogin, needsAdmin: db.settings.requireLogin && !db.users.length, defaultLogin: db.settings.requireLogin && defaultCreds(), credit: CREDIT }));
 // أول تشغيل: الأدمن بيتعمل من المتصفح
 app.post('/api/setup', (req, res) => {
   if (db.users.length) return res.status(400).json({ ok: false, error: 'الأدمن متعمل بالفعل' });
@@ -1269,6 +1272,19 @@ app.post('/api/setup', (req, res) => {
   const u = { id: uid(), username, name: String(req.body.name || 'المدير').trim(), role: 'admin', pass: hashPass(password), createdAt: Date.now() };
   db.users.push(u); if (req.body.networkName) db.settings.networkName = String(req.body.networkName).slice(0, 60);
   newSession(res, u); res.json({ ok: true });
+});
+// تشغيل/إيقاف تسجيل الدخول
+app.post('/api/auth/mode', auth('admin'), (req, res) => {
+  if (req.body.require) {
+    const username = String(req.body.username || '').trim(), password = String(req.body.password || '');
+    if (username.length < 3 || password.length < 5) return res.json({ ok: false, error: 'اكتب اسم مستخدم (3 حروف) وكلمة سر (5 على الأقل) للمدير' });
+    let u = db.users.find(x => x.username === username);
+    if (!u) { u = { id: uid(), username, name: username, role: 'admin', createdAt: Date.now() }; db.users.push(u); }
+    u.role = 'admin'; u.disabled = false; u.pass = hashPass(password);
+    db.settings.requireLogin = true; audit({ user: { username } }, 'تفعيل تسجيل الدخول', username);
+    newSession(res, u); saveDb(); return res.json({ ok: true });
+  }
+  db.settings.requireLogin = false; audit(req, 'إلغاء تسجيل الدخول', ''); saveDb(); res.json({ ok: true });
 });
 const tries = new Map();
 app.post('/api/login', (req, res) => {
@@ -1279,8 +1295,9 @@ app.post('/api/login', (req, res) => {
   tries.delete(ip); newSession(res, u); res.json({ ok: true });
 });
 app.post('/api/logout', (req, res) => { delete db.sessions[getTok(req)]; saveDb(); res.setHeader('Set-Cookie', 'msc_s=; Path=/; Max-Age=0'); res.json({ ok: true }); });
-app.get('/api/me', auth(), (req, res) => res.json({ ok: true, user: { id: req.user.id, username: req.user.username, name: req.user.name, role: req.user.role, defaultPass: req.user.username === 'admin' && checkPass('admin', req.user.pass) } }));
+app.get('/api/me', auth(), (req, res) => res.json({ ok: true, openMode: !db.settings.requireLogin, user: { id: req.user.id, username: req.user.username, name: req.user.name, role: req.user.role, defaultPass: !req.user.virtual && req.user.username === 'admin' && checkPass('admin', req.user.pass) } }));
 app.post('/api/me/password', auth(), (req, res) => {
+  if (req.user.virtual) return res.json({ ok: false, error: 'البرنامج مفتوح من غير دخول' });
   if (!checkPass(req.body.old || '', req.user.pass)) return res.json({ ok: false, error: 'كلمة السر القديمة غلط' });
   const p = String(req.body.password || ''); if (p.length < 6) return res.json({ ok: false, error: 'كلمة السر قصيرة' });
   req.user.pass = hashPass(p); saveDb(); res.json({ ok: true });

@@ -1,11 +1,11 @@
 {
  "version": "1.7.6",
- "notes": "زرار يضيف رينجات الشبكة كلها (192.168.15 لـ 100)",
+ "notes": "البرنامج يفتح من غير تسجيل دخول، وكل واحد نسخته لوحده",
  "files": {
-  "server.js": "360540f3ded8e00bb601209aab7653bc7d16a66aca7659f4865993f79f882618",
+  "server.js": "b2bb4834d7d83f3180c5d76ca2a0a2844b7a191c94a53ac2bd1e749f795849c4",
   "package.json": "7d0955290f571e9d9fe5aa6acec21fbcac07df46f45699eeadf0b2a3521116f6",
-  "public/index.html": "a996413998db5699a0e178a21200fa7c5d37799ae8f4e78661088617be34d3f7",
-  "public/engine.js": "3f1640bb5cd2628312422a8b668963721cded6c6f7e442916bd0df4f6f090245",
+  "public/index.html": "1c430713f42cf209a6950b68c73198f1d12d3c5e7913a46b9fca243e93bd0a71",
+  "public/engine.js": "a4c112d84404a04544e9aa214ef3cb36e4b948db12a1d1d2ecb18c69d93daa18",
   "public/manifest.json": "9dad41facf72d27368f19a8e16d3e4ac5dbc69817c5febc4065e365635660c31",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }

@@ -125,9 +125,12 @@ const toggleTheme = () => { setTheme(document.documentElement.classList.contains
 /* ---------- الدخول / أول تشغيل ---------- */
 async function boot() {
   let h; try { h = await api('hello'); } catch { $('#root').innerHTML = `<div class="login"><div class="card"><h3>مش قادر يوصل للبرنامج</h3><button class="btn p" onclick="boot()">حاول تاني</button></div></div>`; return; }
+  window._openMode = !!h.openMode;
   if (h.needsAdmin) return showSetup(h);
   window._defLogin = !!h.defaultLogin;
-  try { const m = await api('me'); if (m.ok) { ME = m.user; return start(); } } catch {}
+  try { const m = await api('me'); if (m.ok) { ME = m.user; window._openMode = !!m.openMode; return start(); } } catch {}
+  if (h.openMode) return; // مفتوح لكن حصل خطأ مؤقت — boot تاني هيحصل
+  showLogin();
 }
 const credit = () => `<div class="credit">Abo Jaser Core ${esc(ST?.version || '')} — تصميم المهندس أبو جاسر<br><a href="https://wa.me/201016538850" target="_blank">واتساب 01016538850</a>${window.MSC ? `<br><a style="cursor:pointer" onclick="MSC.changeServer()">${LOCAL ? 'تغيير طريقة التشغيل' : 'تغيير عنوان الكمبيوتر'}</a>` : ''}</div>`;
 const loginHead = sub => `<div style="text-align:center;margin-bottom:14px"><div class="logo" style="margin:0 auto 10px;width:60px;height:60px;font-size:20px">AJ</div><h2 style="margin:0;direction:ltr">Abo Jaser Core</h2><div class="muted sm">${sub}</div></div>`;
@@ -148,6 +151,7 @@ function showLogin() {
 }
 async function doLogin() { const r = await act('login', { username: $('#un').value, password: $('#pw').value }); if (r) boot(); }
 async function logout() { await api('logout', {}); try { localStorage.removeItem('msc_ck'); } catch {} showLogin(); }
+async function enableLogin() { const u = $('#lg_u').value.trim(), p = $('#lg_p').value; if (u.length < 3 || p.length < 5) return toast('اكتب اسم مستخدم وكلمة سر'); if (await act('auth/mode', { require: true, username: u, password: p }, '🔒 اتفعّل تسجيل الدخول')) boot(); }
 
 /* ---------- الهيكل ---------- */
 const NAV = [
@@ -921,8 +925,8 @@ async function pSettings(el) {
     <div style="margin-top:10px">${ck('notifyDown', '🔴 لما جهاز يقع (السبب بس، مش كل اللي وراه)')}${ck('notifyAffected', '🟠 الأجهزة المتأثرة كمان')}${ck('notifyUp', '🟢 لما يرجع')}${ck('notifyPorts', '🔌 لما بورت مايكروتك متراقب يقع')}${ck('notifyReboot', '🔄 نتيجة الريستارت المجدول والجماعي')}</div>
     <div class="muted xs">في ساعات الهدوء بيبعت الواقع بس. الرسايل اللي ماتبعتتش بتفضل في الطابور وبيعيد المحاولة.</div>
     <div class="row" style="margin-top:12px"><button class="btn p" onclick="saveTg()">حفظ</button><button class="btn" onclick="act('telegram/test',{},'اتبعتت رسالة تجربة ✅')">تجربة</button></div></div>`; }
-  if (STAB === 'users') sb.innerHTML = `<div class="card"><button class="btn p sm" onclick="userEdit()">+ حساب</button><div class="list" style="margin-top:8px">${SET.users.map(u => `<div class="it" onclick="userEdit('${u.id}')">👤<div class="sp"><b>${esc(u.name)}</b> <span class="ltr muted sm">${esc(u.username)}</span><div class="xs muted">${{ admin: 'مدير', operator: 'مشغّل', viewer: 'عرض بس' }[u.role]}${u.disabled ? ' · موقوف' : ''}</div></div></div>`).join('')}</div></div>
-   <div class="card"><h3>تغيير كلمة السر بتاعتي</h3><div class="fr"><input id="p_o" type="password" placeholder="القديمة"><input id="p_n" type="password" placeholder="الجديدة"></div><button class="btn p" style="margin-top:10px" onclick="act('me/password',{old:$('#p_o').value,password:$('#p_n').value},'اتغيرت ✅')">تغيير</button></div>`;
+  if (STAB === 'users') sb.innerHTML = (window._openMode ? `<div class="card"><h3>🔓 البرنامج مفتوح من غير تسجيل دخول</h3><div class="muted sm">أي حد يفتح البرنامج بيستخدمه على طول. ده مناسب لو كل واحد البرنامج على جهازه لوحده. لو عايز تأمّنه بكلمة سر، فعّل تسجيل الدخول.</div><div class="row" style="margin-top:10px"><input id="lg_u" style="direction:ltr" placeholder="اسم مستخدم المدير"><input id="lg_p" type="password" placeholder="كلمة السر (5 على الأقل)"><button class="btn p" onclick="enableLogin()">🔒 فعّل تسجيل الدخول</button></div></div>` : `<div class="card"><div class="row"><button class="btn p sm" onclick="userEdit()">+ حساب</button><button class="btn sm" onclick="if(confirm('تلغي تسجيل الدخول؟ البرنامج هيفتح لأي حد من غير يوزر ولا باسورد.'))act('auth/mode',{require:false},'اتلغى تسجيل الدخول').then(boot)">🔓 إلغاء تسجيل الدخول</button></div><div class="list" style="margin-top:8px">${SET.users.map(u => `<div class="it" onclick="userEdit('${u.id}')">👤<div class="sp"><b>${esc(u.name)}</b> <span class="ltr muted sm">${esc(u.username)}</span><div class="xs muted">${{ admin: 'مدير', operator: 'مشغّل', viewer: 'عرض بس' }[u.role]}${u.disabled ? ' · موقوف' : ''}</div></div></div>`).join('')}</div></div>
+   <div class="card"><h3>تغيير كلمة السر بتاعتي</h3><div class="fr"><input id="p_o" type="password" placeholder="القديمة"><input id="p_n" type="password" placeholder="الجديدة"></div><button class="btn p" style="margin-top:10px" onclick="act('me/password',{old:$('#p_o').value,password:$('#p_n').value},'اتغيرت ✅')">تغيير</button></div>`);
   if (STAB === 'backup') { const b = await api('backups');
     sb.innerHTML = `<div class="card"><h3>نسخة مشفّرة على جهازك</h3><div class="muted sm">الملف متشفّر بكلمة سر انت بتختارها — من غيرها محدش يقدر يفتحه. بيشيل الأجهزة والمواقع واليوزرات والإعدادات والسجل.</div><div class="row" style="margin-top:10px"><input id="bk_p" type="password" placeholder="كلمة سر الباك أب (6 على الأقل)" style="max-width:300px"><button class="btn p" onclick="doExport()">⬇️ نزّل نسخة</button></div></div>
     <div class="card"><h3>استرجاع</h3><div class="muted sm">البيانات الحالية بتتحفظ نسخة منها الأول، وبعد الاسترجاع البرنامج بيعيد تشغيل نفسه.</div><div class="row" style="margin-top:10px"><input type="file" id="bk_f" accept=".mscbak,application/json" style="max-width:300px"><input id="bk_rp" type="password" placeholder="كلمة سر الباك أب" style="max-width:240px"><button class="btn r" onclick="doRestore()">⬆️ استرجاع</button></div></div>
@@ -933,7 +937,7 @@ async function pSettings(el) {
     sb.innerHTML = `<div class="card" style="text-align:center"><div class="logo" style="margin:0 auto 10px;width:64px;height:64px;font-size:22px">AJ</div><h2 style="margin:0;direction:ltr">Abo Jaser Core</h2><div class="muted">نظام مراقبة الشبكة وتشغيل الأجهزة</div><div style="margin:10px 0">نسخة <b>${esc(ST.version)}</b>${LOCAL ? ' · 📱 شغال على الموبايل لوحده' : ''}</div>
     ${!LOCAL ? `<div class="sm">${US[u.status] || ''} ${u.latest ? '· آخر نسخة ' + esc(u.latest) : ''} ${u.error ? '· ' + esc(u.error) : ''}</div>${isAdmin() ? `<button class="btn sm" style="margin-top:8px" onclick="act('update',{}).then(r=>{toast(r?US[r.status]||'':'');setTimeout(()=>location.reload(),r&&r.status==='restarting'?6000:800)})">🔄 شيّك على تحديث</button>` : ''}` : ''}
     <div style="margin-top:16px">تصميم <b>المهندس أبو جاسر</b><br><a href="https://wa.me/201016538850" target="_blank">واتساب 01016538850</a></div>
-    <div class="row" style="justify-content:center;margin-top:14px"><button class="btn sm" onclick="toggleTheme()">🌓 الثيم</button>${window.MSC ? `<button class="btn sm" onclick="MSC.changeServer()">${LOCAL ? 'تغيير طريقة التشغيل' : 'تغيير عنوان الكمبيوتر'}</button>` : ''}<button class="btn sm r" onclick="logout()">تسجيل خروج</button></div></div>`; }
+    <div class="row" style="justify-content:center;margin-top:14px"><button class="btn sm" onclick="toggleTheme()">🌓 الثيم</button>${window.MSC ? `<button class="btn sm" onclick="MSC.changeServer()">${LOCAL ? 'تغيير طريقة التشغيل' : 'تغيير عنوان الكمبيوتر'}</button>` : ''}${window._openMode ? '' : '<button class="btn sm r" onclick="logout()">تسجيل خروج</button>'}</div></div>`; }
 }
 async function saveSet(s) { if (await act('settings', { settings: s }, 'اتحفظ ✅')) { await loadState(); render(); } }
 function saveTg() { const g = k => $('#tg_' + k).checked; saveSet({ telegram: { enabled: g('enabled'), notifyDown: g('notifyDown'), notifyAffected: g('notifyAffected'), notifyUp: g('notifyUp'), notifyPorts: g('notifyPorts'), notifyReboot: g('notifyReboot'), token: $('#tg_tok').value, chatId: $('#tg_chat').value, quietFrom: readTime('tg_qf'), quietTo: readTime('tg_qt') } }); }
