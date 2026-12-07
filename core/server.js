@@ -101,6 +101,7 @@ function normalizeDb(x) {
   for (const u of x.users || []) if (u.name === 'المبرمج محمد سعيد') u.name = 'M saeed';
   // النسخ القديمة (اللي فيها أجهزة) معدّية على الإعداد الأولي خلاص
   if (x.meta.setupDone == null) x.meta.setupDone = Object.keys(x.devices || {}).length > 0;
+  if (!x.meta.rangesRestored) { if (!x.settings.ranges.length && Object.values(x.devices || {}).some(d => /^192\.168\.(15|16|17|18|20|30|35|40|50|60|70|80|90|100)\./.test(d.ip))) x.settings.ranges = MY_RANGES.slice(); x.meta.rangesRestored = true; }
   x.groups = x.groups || { tags: {}, roles: {}, firmware: [] }; x.audit = x.audit || []; x.series = x.series || []; x.detected = x.detected || {}; x.usage = x.usage || {};
   if (!x.meta.installId) x.meta.installId = 'MSC-' + crypto.randomBytes(4).toString('hex').toUpperCase();
   for (const d of Object.values(x.devices)) { d.tags = d.tags || []; d.check = d.check || { type: 'auto' }; }

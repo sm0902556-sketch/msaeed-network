@@ -1,11 +1,11 @@
 {
- "version": "1.7.5",
- "notes": "اسم البرنامج: Abo Jaser Core",
+ "version": "1.7.6",
+ "notes": "زرار يضيف رينجات الشبكة كلها (192.168.15 لـ 100)",
  "files": {
-  "server.js": "4e07551ac6e913c16b9eeca1ccc40cba3af45f22b6979471fde56de0430001bb",
-  "package.json": "b272d1458141112d326ff1c9ba46224c9322267bfdd5c29887df12d7dbf708ba",
-  "public/index.html": "b64cab12024b7a290f0733b5f4bf75185583c1c63295e799e1485e6e2fcb93bc",
-  "public/engine.js": "223d94f92faba1903d2e201daa28e57734cf2fe6f4f47ee240d132367f1700d7",
+  "server.js": "360540f3ded8e00bb601209aab7653bc7d16a66aca7659f4865993f79f882618",
+  "package.json": "7d0955290f571e9d9fe5aa6acec21fbcac07df46f45699eeadf0b2a3521116f6",
+  "public/index.html": "a996413998db5699a0e178a21200fa7c5d37799ae8f4e78661088617be34d3f7",
+  "public/engine.js": "3f1640bb5cd2628312422a8b668963721cded6c6f7e442916bd0df4f6f090245",
   "public/manifest.json": "9dad41facf72d27368f19a8e16d3e4ac5dbc69817c5febc4065e365635660c31",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
