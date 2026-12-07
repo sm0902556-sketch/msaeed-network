@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
         new Thread(this::checkAppUpdate).start();
     }
 
-    static final String APP_VERSION = "1.7.9";
+    static final String APP_VERSION = "1.8.0";
     static int verNum(String v) { int n = 0; for (String p : v.replaceAll("[^0-9.]", "").split("\\.")) { try { n = n * 1000 + Integer.parseInt(p); } catch (Exception e) { n *= 1000; } } return n; }
 
     private void checkAppUpdate() {
