@@ -733,7 +733,21 @@ async function newMac(id) {
   } while ([...Array(16).keys()].some(k => known.has(`${base}:${hx(lb + k)}`)));
   const mac = k => `${base}:${hx(lb + k)}`;
   const cmd = `for d in br-lan eth0 $(ls /sys/class/net | grep -E '^lan[0-9]+$') wan; do [ -e /sys/class/net/$d ] || continue; s=$(uci show network | sed -n "s/^network\\.\\([^.]*\\)\\.name='$d'$/\\1/p" | head -1); [ -n "$s" ] || { s=$(uci add network device); uci set network.$s.name=$d; }; if [ $d = wan ]; then uci set network.$s.macaddr=${mac(1)}; else uci set network.$s.macaddr=${mac(0)}; fi; done; a=2; b=3; for w in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\\.\\([^.]*\\)=wifi-iface$/\\1/p"); do if [ "$(uci -q get wireless.$w.device)" = radio0 ]; then k=$a; a=$((a+2)); else k=$b; b=$((b+2)); fi; uci set wireless.$w.macaddr=${base}:$(printf %02x $((${lb}+k))); done; uci commit network && uci commit wireless && echo MAC_OK; ${REBOOT_BG}`;
-  const out = await execOn(id, cmd, 20000);
+  // لو الاتصال ماتفتحش (الجهاز مشغول/الشبكة تقيلة) نحاول تاني — الأمر مابيتنفذش غير لما الاتصال يفتح
+  let out, lastErr;
+  for (let i = 0; i < 3 && out == null; i++) {
+    try { out = await execOn(id, cmd, 20000); }
+    catch (e) {
+      lastErr = e; const m = String(e.message || e);
+      if (!/not established|connect|timed? ?out|ECONN|EHOST|ENET|refused/i.test(m) || /MAC_OK/.test(m)) break;
+      await new Promise(r => setTimeout(r, 4000));
+    }
+  }
+  if (out == null) {
+    const m = String(lastErr && lastErr.message || lastErr);
+    if (/not established|connect|timed? ?out|ECONN|EHOST|ENET|refused/i.test(m)) throw new Error(`مش قادر أوصل لـ ${label(d)} (${d.ip}) على SSH بعد 3 محاولات. اتأكد إن الجهاز شغال وبيرد (ممكن يكون لسه بيعمل ريستارت)، وجرب تاني بعد دقيقة`);
+    throw lastErr;
+  }
   if (!out.includes('MAC_OK')) throw new Error(out.trim() || 'فشل');
   d.macFixedAt = Date.now(); d.newMac = mac(0);
   // بعد دقيقة ونص نتأكد إن الأكسس عمل ريستارت فعلاً، ولو لأ نبعتله ريستارت تاني، وبعدها فحص جديد
