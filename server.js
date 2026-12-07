@@ -17,7 +17,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { Client } = require('ssh2');
 
-const VERSION = '1.3.1';
+const VERSION = '1.3.2';
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -471,7 +471,14 @@ async function sendTelegram(text) {
 const app = express();
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
-const sessions = new Map();
+// الجلسات بتتحفظ في الداتا علشان الدخول مايضيعش لما البرنامج يتحدث أو يعمل ريستارت
+db.sessions = db.sessions || {};
+for (const [k, v] of Object.entries(db.sessions)) if (!v || v.exp < Date.now()) delete db.sessions[k];
+const sessions = {
+  get: k => db.sessions[k],
+  set: (k, v) => { db.sessions[k] = v; saveDb(); },
+  delete: k => { delete db.sessions[k]; saveDb(); },
+};
 function getUser(req) {
   const tok = (req.headers.cookie || '').match(/noc_s=([a-f0-9]+)/)?.[1];
   const s = tok && sessions.get(tok); if (!s || s.exp < Date.now()) return null;
