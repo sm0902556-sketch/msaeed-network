@@ -707,7 +707,7 @@ const MAC_WARN = 'الجهاز هياخد ماك جديد على كل الكرو
 async function newMacOne(id, name){
   if(!await ask(`ماك جديد لـ ${name}؟\n\n${MAC_WARN}`)) return;
   const r = await api('protect/newmac',{id});
-  toast(r.ok?`تم ✅ الماك الجديد ${r.mac} — استنى دقيقة لحد ما الجهاز يقوم وبعدها اضغط «افتح الأكسس» وراجع الماكات`:('مش هينفع: '+r.error), r.ok?9000:7000);
+  toast(r.ok?`تم ✅ الماك الجديد ${r.mac} — الجهاز بيعمل ريستارت، والبرنامج هيعمل فحص جديد لوحده بعد دقيقتين وهيشيله من القائمة`:('مش هينفع: '+r.error), r.ok?9000:7000);
   R.protect();
 }
 

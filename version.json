@@ -1,11 +1,11 @@
 {
- "version": "1.4.2",
- "notes": "بعد «ظبّط الماك» الأكسس بيعمل ريستارت مضمون، ولو ماعملش البرنامج بيبعتله تاني بعد دقيقة ونص",
+ "version": "1.4.3",
+ "notes": "الأجهزة اللي اتظبط ماكها بتختفي من القائمة + فحص جديد أوتوماتيك بعد الريستارت",
  "files": {
-  "server.js": "abbf33b21da7a053044c303950058a55fa2d224b9613eff288277c45a65fbaa8",
-  "package.json": "492d56fe20f65fb0cbbda3200c6fd2bd47b2d7bc02052a297e93bc13702c7830",
-  "public/index.html": "fb08742433d2278cf02f35c2a6b71ee49aa103c7e5532d2102b9aa415c55b501",
-  "public/engine.js": "f7cac5898decbe0ba53c230becf0a7811487e7ecb2cc5e50ba93248ea602cb3b",
+  "server.js": "1c757f8e669d0ae7afd13de28822a3e2656649d3a626c2799c535ae17840046e",
+  "package.json": "757c10ec0a3b15232e2a719231842946079d26a5651f906b18b8d24a40eb854d",
+  "public/index.html": "8e724a992ccc08d08068568e78be0a7dbff6bf62a1a570e7b54b04273c6c6a12",
+  "public/engine.js": "efa18dca54feda38a5ef7e983e6b06279c13c744deeffc2b09cfb8ca757baef4",
   "public/manifest.json": "fe6d65d4d312dbc5746fbe81ca0feda04fef07f305147041ced1cee2c658c568",
   "public/icon.svg": "b81a574ab35a2ee970a12b73468c440f1edea1cb6b4d1469dc8e2b723d805195"
  }

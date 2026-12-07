@@ -685,9 +685,14 @@ const lineMac = l => (String(l).match(/addr:\s*([0-9a-f]{2}(?::[0-9a-f]{2}){5})/
 // مجموعات الأجهزة اللي بتتشارك ماك واحد أو أكتر
 function dupClusters() {
   const by = {};
-  for (const d of Object.values(db.devices)) for (const f of d.ifaces || []) {
+  for (const d of Object.values(db.devices)) {
+   // في أجهزة DSA (lan1..lan4) الكارت eth0 داخلي بس ومش بيطلع على الشبكة، فتكرار ماكه مش مشكلة
+   const dsa = (d.ifaces || []).some(f => /^lan\d+$/.test(f.ifname));
+   for (const f of d.ifaces || []) {
     if (!f.mac || SKIP_IF.test(f.ifname) || /^(00:00:00:00:00:00|ff:ff:ff:ff:ff:ff)$/.test(f.mac)) continue;
+    if (dsa && /^eth\d+$/.test(f.ifname)) continue;
     const o = by[f.mac] = by[f.mac] || {}; (o[d.id] = o[d.id] || []).push(f.ifname);
+   }
   }
   const cl = {};
   for (const [mac, o] of Object.entries(by)) {
@@ -727,12 +732,14 @@ async function newMac(id) {
   const out = await execOn(id, cmd, 20000);
   if (!out.includes('MAC_OK')) throw new Error(out.trim() || 'فشل');
   d.macFixedAt = Date.now(); d.newMac = mac(0);
-  // بعد دقيقة ونص نتأكد إن الأكسس عمل ريستارت فعلاً، ولو لأ نبعتله ريستارت تاني
+  // بعد دقيقة ونص نتأكد إن الأكسس عمل ريستارت فعلاً، ولو لأ نبعتله ريستارت تاني، وبعدها فحص جديد
   setTimeout(async () => {
+    let again = false;
     try {
       const up = Number(String(await execOn(id, 'cut -d. -f1 /proc/uptime', 15000)).trim());
-      if (up > 120) { await execOn(id, REBOOT_BG + ' echo ok', 15000); addAlert('info', d, 'dupmac', `ريستارت تاني لـ ${label(d)}`, 'الأكسس ماعملش ريستارت بعد تغيير الماك، فاتبعتله الأمر تاني'); }
+      if (up > 120) { again = true; await execOn(id, REBOOT_BG + ' echo ok', 15000); addAlert('info', d, 'dupmac', `ريستارت تاني لـ ${label(d)}`, 'الأكسس ماعملش ريستارت بعد تغيير الماك، فاتبعتله الأمر تاني'); }
     } catch {}
+    const go = () => (scanning ? setTimeout(go, 15000) : runScan()); setTimeout(go, again ? 90000 : 5000);
   }, 90000);
   addAlert('info', d, 'dupmac', `ماك جديد لـ ${label(d)}`, `${d.ip} — الماك الجديد ${mac(0)}\nالجهاز بيعمل ريستارت. لو فيه ربط بالماك أو IP Binding على الماك القديم حدّثه`);
   saveDb();
