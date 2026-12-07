@@ -1033,7 +1033,9 @@ app.post('/api/restart', auth(), needLicense, async (req, res) => {
   const d = db.devices[req.body.id]; if (!d) return res.json({ ok: false, error: 'مش موجود' });
   const kids = descendants(d.id);
   if (!req.body.confirm) return res.json({ ok: true, needConfirm: true, kids: kids.map(label) });
-  try { await restartDevice(d.id, req.body.mode === 'reboot' ? 'reboot' : 'wifi'); addAlert('info', d, 'manual', `${req.body.mode === 'reboot' ? 'ريستارت' : 'ريستارت وايرلس'}: ${label(d)}`, `بواسطة ${req.user.name}`); res.json({ ok: true }); }
+  try { await restartDevice(d.id, req.body.mode === 'reboot' ? 'reboot' : 'wifi');
+    if (req.body.mode === 'reboot') { const go = () => (scanning ? setTimeout(go, 15000) : runScan()); setTimeout(go, 100000); } // فحص جديد بعد ما الجهاز يقوم
+    addAlert('info', d, 'manual', `${req.body.mode === 'reboot' ? 'ريستارت' : 'ريستارت وايرلس'}: ${label(d)}`, `بواسطة ${req.user.name}`); res.json({ ok: true }); }
   catch (e) { res.json({ ok: false, error: e.message }); }
 });
 app.get('/api/protect', auth(), needLicense, (req, res) => res.json({ ok: true, dhcp: db.dhcpSeen, loops: Object.values(db.devices).filter(d => d.loopAt).map(d => ({ id: d.id, name: label(d), ip: d.ip, at: d.loopAt, info: d.loopInfo || null, portDown: d.loopPortDown || null, os: d.os, uplink: d.uplink || null })),

@@ -1,11 +1,11 @@
 {
- "version": "1.4.4",
- "notes": "تحديد بورت النت لما أمر bridge مش موجود (الكابل الوحيد = بورت النت) + سجل الكيرنل بيعرض رسايل اللوب بس",
+ "version": "1.4.5",
+ "notes": "زرار «ريستارت» جنب «افتح الأكسس» في الماكات المكررة + فحص جديد أوتوماتيك بعد الريستارت",
  "files": {
-  "server.js": "14c6f633a579e7f99f8f0ee4da31a8dfebc5c7032023d916be105ed9f3a9dc7b",
-  "package.json": "a72c2fca361fc3d60472be9d606c50c7f003a934a7d4598d7f671b0dca1e261e",
-  "public/index.html": "a576286779a7308f1a23ca11ab2861b0b440317cb41a0c153421b2c2182e29e1",
-  "public/engine.js": "a937ba8ec055d1e1cb72d14de2894513bf902d18f8f9fa90ea743f9b565c8947",
+  "server.js": "a59c124de8fe92b194df66728e96ac2ec5fe03ad4b27aaff78b7cbb50794c7b7",
+  "package.json": "82de634434ae7b7e95b28ec41a370477fb8b482b9e7be540600b159af30fb8ee",
+  "public/index.html": "21d7c353e52d99e6c83e63ce94e18a82161303ee49e3797935ac3eb3d928b776",
+  "public/engine.js": "e4eb2f4bbb780b6031f94bcf7d19af910bed25b027cbee3dbddb89c2cbd90f49",
   "public/manifest.json": "fe6d65d4d312dbc5746fbe81ca0feda04fef07f305147041ced1cee2c658c568",
   "public/icon.svg": "b81a574ab35a2ee970a12b73468c440f1edea1cb6b4d1469dc8e2b723d805195"
  }
