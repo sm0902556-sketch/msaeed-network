@@ -28,3 +28,8 @@ jobs:
           name: M saeed Network ${{ env.VER }}
           files: dist/*.apk
           make_latest: true
+      - name: Publish as apk-latest (التطبيق بيشيّك عليه للتحديث)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release delete apk-latest --yes --cleanup-tag -R ${{ github.repository }} || true
+          gh release create apk-latest dist/*.apk -R ${{ github.repository }} --title "M saeed Network APK (latest)" --notes "آخر نسخة من تطبيق الموبايل" --latest=false

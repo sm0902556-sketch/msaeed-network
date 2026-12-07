@@ -80,19 +80,16 @@ public class MainActivity extends Activity {
     private void checkAppUpdate() {
         String newVer = null, url = null;
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/sm0902556-sketch/msaeed-network/releases?per_page=15").openConnection();
+            HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/sm0902556-sketch/msaeed-network/releases/tags/apk-latest").openConnection();
             c.setConnectTimeout(6000); c.setReadTimeout(8000); c.setRequestProperty("User-Agent", "msaeed-network-app");
             BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()));
             StringBuilder sb = new StringBuilder(); String l; while ((l = r.readLine()) != null) sb.append(l);
-            JSONArray rels = new JSONArray(sb.toString());
-            for (int i = 0; i < rels.length(); i++) {
-                JSONObject rel = rels.getJSONObject(i); String tag = rel.optString("tag_name");
-                if (!tag.startsWith("apk-v")) continue;
-                String v = tag.substring(5);
-                if (newVer == null || verNum(v) > verNum(newVer)) {
-                    JSONArray as = rel.getJSONArray("assets");
-                    for (int k = 0; k < as.length(); k++) if (as.getJSONObject(k).optString("name").endsWith(".apk")) { newVer = v; url = as.getJSONObject(k).optString("browser_download_url"); }
-                }
+            // ريليس ثابت اسمه apk-latest فيه آخر APK، واسم الملف فيه رقم النسخة
+            JSONArray as = new JSONObject(sb.toString()).getJSONArray("assets");
+            for (int k = 0; k < as.length(); k++) {
+                String n = as.getJSONObject(k).optString("name");
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9]+\\.[0-9]+\\.[0-9]+)\\.apk$").matcher(n);
+                if (m.find() && (newVer == null || verNum(m.group(1)) > verNum(newVer))) { newVer = m.group(1); url = as.getJSONObject(k).optString("browser_download_url"); }
             }
         } catch (Exception e) { }
         final String nv = newVer, nu = url;
