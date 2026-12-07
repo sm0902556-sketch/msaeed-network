@@ -937,7 +937,7 @@ R.settings = async () => {
   $('#page').innerHTML = `<div class="grid g2">
    <div class="card"><h3>🌐 الشبكة والفحص</h3>
     <label class="f"><span>اسم الشبكة</span><input class="in" id="sName" value="${esc(S.networkName)}"></label>
-    <label class="f"><span>رينجات الأكسسات (سطر لكل رينج) — مثال: 192.168.90.2-254 أو 192.168.15.0/24</span><textarea class="in" id="sRanges">${esc(S.ranges.join('\n'))}</textarea></label>
+    <label class="f"><span>رينجات الأكسسات (سطر لكل رينج) — مثال: 192.168.90.2-254 أو 192.168.15.0/24</span><textarea class="in" id="sRanges">${esc(S.ranges.join('\n'))}</textarea></label><button class="btn sm" style="margin:-4px 0 10px" onclick="$('#sRanges').value=[15,16,17,18,20,30,35,40,50,60,70,80,90,100].map(n=>'192.168.'+n+'.2-254').join('\n')">📋 حط كل رينجات الشبكة (15 لـ 100)</button>
     <div class="row"><label class="f"><span>الفحص كل (ثانية)</span><input class="in ltr" id="sInt" value="${S.intervalSec}"></label><label class="f"><span>الإشارة الضعيفة أقل من (dBm)</span><input class="in ltr" id="sWeak" value="${S.weakSignal}"></label></div>
     <div class="row"><label class="f"><span>أقصى حمل للمعالج</span><input class="in ltr" id="sLoad" value="${S.maxLoad}"></label><label class="f"><span>أقصى رام %</span><input class="in ltr" id="sMem" value="${S.maxMemPct}"></label></div>
     <div class="row"><label class="f"><span>العميل يعتبر معلّق لو مفيش داتا من (ثانية)</span><input class="in ltr" id="sIdle" value="${S.stuck.idleSec}"></label></div>

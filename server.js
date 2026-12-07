@@ -53,10 +53,12 @@ function checkPass(p, h) {
   return crypto.timingSafeEqual(Buffer.from(x, 'hex'), Buffer.from(y, 'hex'));
 }
 
+// رينجات الأكسسات بتاعة الشبكة (زي «فحص عميل معلق»)
+const ALL_RANGES = [15, 16, 17, 18, 20, 30, 35, 40, 50, 60, 70, 80, 90, 100].map(n => `192.168.${n}.2-254`);
 const DEFAULT_DB = {
   settings: {
     networkName: 'شبكة M saeed',
-    ranges: ['192.168.90.2-254'],
+    ranges: ALL_RANGES.slice(),
     creds: [{ user: 'root', pass: '' }],
     intervalSec: 120,
     weakSignal: -75,
@@ -85,6 +87,8 @@ function loadDb() {
   const base = structuredClone(DEFAULT_DB.settings);
   db.settings = Object.assign(base, db.settings || {});
   for (const k of Object.keys(DEFAULT_DB.settings)) if (typeof DEFAULT_DB.settings[k] === 'object' && !Array.isArray(DEFAULT_DB.settings[k])) db.settings[k] = Object.assign(structuredClone(DEFAULT_DB.settings[k]), db.settings[k] || {});
+  // النسخ القديمة كانت بتفحص رينج 90 بس — لو الإعداد لسه على الافتراضي القديم نخليه كل الرينجات
+  if (!db.settings.rangesV2) { const R = db.settings.ranges || []; if (!R.length || (R.length === 1 && R[0] === '192.168.90.2-254')) db.settings.ranges = ALL_RANGES.slice(); db.settings.rangesV2 = true; }
   if (!db.installId) db.installId = 'MS-' + crypto.randomBytes(4).toString('hex').toUpperCase();
   db.stuck = db.stuck || []; db.dhcpSeen = db.dhcpSeen || {};
   const N0 = db.settings.nightly; if (N0.time) { if (N0.enabled) N0.times = [N0.time]; delete N0.time; } if (!Array.isArray(N0.times)) N0.times = [];
