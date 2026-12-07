@@ -1,11 +1,11 @@
 {
- "version": "1.2.2",
- "notes": "الإشعار الصوتي بيقول اسم الجهاز الواقع والـ IP رقم رقم بالعربي",
+ "version": "1.2.3",
+ "notes": "نطق الإشعار والـ IP بالعربي الفصحى",
  "files": {
   "server.js": "81b4d98985bc4b05d05cbc1ecf749d90bfad71c87c1903555fecff105b8550c2",
-  "package.json": "3fe6e7798e2a0967f7ace33f146530f7703969b9ede232f0c8c3a63dd90a4ee7",
-  "public/index.html": "d3e10e66ebd3f4a73d528048a1f70200661835f34d46ab411954b715c079b0f5",
-  "public/engine.js": "bdb37dfe78f12dfe4075b49a264f99160cfba391c0282a8b790f439ba818440d",
+  "package.json": "0387c663496f3f82c89abc69e266357404fb7313a4c9c84f1b43e48878aa62bc",
+  "public/index.html": "d816e2f5492b61caf18d6de9c4c68c10d8c62f5ac417bc73ab835241bf45d6be",
+  "public/engine.js": "7e3d4946edf2fc909e56be098add2ae51fd5742a03c015ac1174f55c265c5fd9",
   "public/manifest.json": "d0b61a8c43896fd92bafb2dde183dab91fc6ed9473108ee4d8810fb96334dc05",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }

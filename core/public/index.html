@@ -593,17 +593,17 @@ async function checkAlerts(force) {
     if (!isMuted() && fresh.length) announce(fresh);
   }
   // تكرار الإنذار طول ما فيه أجهزة واقعة ولسه ماشفتش التنبيهات
-  if (!isMuted() && S.repeat && ST.critUnread && ST.summary.down > 0 && Date.now() - lastRing > S.repeatSec * 1000) { lastRing = Date.now(); if (NATIVE_SND()) { try { MSC.alarm(); } catch {} } else playKind('crit'); if (S.voice) { const dd = ST.devices.filter(d => d.state === 'down' && !d.paused); speak(`لسه فيه ${dd.length} جهاز واقع. ` + dd.slice(0, 2).map(d => `${dname(d)}، آي بي ${ipWords(d.ip)}`).join('. ')); } }
+  if (!isMuted() && S.repeat && ST.critUnread && ST.summary.down > 0 && Date.now() - lastRing > S.repeatSec * 1000) { lastRing = Date.now(); if (NATIVE_SND()) { try { MSC.alarm(); } catch {} } else playKind('crit'); if (S.voice) { const dd = ST.devices.filter(d => d.state === 'down' && !d.paused); speak(`تنبيه. لا يزال ${dd.length === 1 ? 'جهاز واحد متوقفًا' : dd.length === 2 ? 'جهازان متوقفين' : dd.length + ' أجهزة متوقفة'} عن العمل. ` + dd.slice(0, 2).map(d => `${dname(d)}، عنوان الآي بي: ${ipWords(d.ip)}`).join('. ')); } }
 }
 
-// الـ IP بيتقال رقم رقم بالعربي: «واحد تسعة اتنين نقطة واحد ستة تمانية …»
-const AR_DIG = ['صفر', 'واحد', 'اتنين', 'تلاتة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'تمانية', 'تسعة'];
+// الـ IP بيتقال رقم رقم بالعربي الفصحى: «واحد تسعة اثنان، نقطة، واحد ستة ثمانية …»
+const AR_DIG = ['صفر', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة'];
 const ipWords = ip => String(ip || '').split('.').map(o => o.split('').map(c => AR_DIG[+c] ?? c).join(' ')).join('، نقطة، ');
 function sayOf(a) {
   const d = a.deviceId && ST ? devById(a.deviceId) : null;
-  if (d && /واقع/.test(a.title) && a.lvl === 'crit') return `انتباه. الجهاز ${dname(d)} واقع. آي بي ${ipWords(d.ip)}`;
-  if (d && /رجع/.test(a.title)) return `الجهاز ${dname(d)} رجع شغال. آي بي ${ipWords(d.ip)}`;
-  if (d) return `${clean(a.title)}. آي بي ${ipWords(d.ip)}`;
+  if (d && /واقع/.test(a.title) && a.lvl === 'crit') return `انتباه. الجهاز ${dname(d)} متوقف عن العمل. عنوان الآي بي: ${ipWords(d.ip)}`;
+  if (d && /رجع/.test(a.title)) return `الجهاز ${dname(d)} عاد إلى العمل. عنوان الآي بي: ${ipWords(d.ip)}`;
+  if (d) return `${clean(a.title)}. عنوان الآي بي: ${ipWords(d.ip)}`;
   return clean(a.title);
 }
 function announce(list) {
@@ -624,14 +624,14 @@ function soundUI(sb) {
   sb.innerHTML = `<div class="card"><div class="row"><h3 class="sp" style="margin:0">🔊 الإشعارات الصوتية</h3><span class="xs muted">الإعداد ده للجهاز ده بس</span></div>
   ${ck('on', '<b>تشغيل الإشعارات الصوتية</b>')}
   ${ck('crit', '🔴 إنذار لما جهاز يقع')}${ck('up', '🟢 صوت لما جهاز يرجع')}${ck('warn', '🟠 صوت للتنبيهات التانية (بورت وقع، ريستارت…)')}
-  ${ck('voice', '🗣️ ينطق التنبيه بالعربي', 'مثلاً: «انتباه. الجهاز ZYAD-AP واقع. آي بي واحد تسعة اتنين، نقطة، واحد ستة تمانية…»')}
+  ${ck('voice', '🗣️ ينطق التنبيه بالعربي', 'مثلاً: «انتباه. الجهاز ZYAD-AP متوقف عن العمل. عنوان الآي بي: واحد تسعة اثنان، نقطة، واحد ستة ثمانية…»')}
   ${ck('repeat', '🔁 كرّر الإنذار لحد ما تفتح صفحة التنبيهات', 'طول ما فيه أجهزة لسه واقعة')}
   <div class="fr"><div><label class="f">التكرار كل (ثانية)</label><input type="number" min="20" value="${S.repeatSec}" onchange="SND.set({repeatSec:Math.max(20,+this.value)})"></div>
   <div><label class="f">علو الصوت ${NATIVE_SND() ? '(على الموبايل بيمشي على صوت المنبه)' : ''}</label><input type="range" style="accent-color:var(--gold);padding:0" min="0.1" max="1" step="0.1" value="${S.vol}" onchange="SND.set({vol:+this.value});playKind('ok')"></div></div>
   ${ck('sys', '🔔 إشعار على الشاشة', NATIVE_SND() ? 'إشعار أندرويد بصوت المنبه للواقع، حتى والتطبيق في الخلفية' : 'إشعار ويندوز لما تكون الصفحة مش قدامك')}
   ${window.MSC && MSC.keepAlive ? ck('bg', '📱 خلي التطبيق شغال في الخلفية', 'علشان المراقبة والإنذار يفضلوا شغالين والموبايل مقفول (بيظهر إشعار ثابت صغير)') : ''}
-  <div class="row" style="margin-top:12px"><button class="btn" onclick="unlockAudio();NATIVE_SND()?MSC.notify('تجربة: أكسس 90.15 واقع','192.168.90.15','crit'):playKind('crit');if(SND.get().voice)speak('انتباه. الجهاز ZYAD-AP واقع. آي بي '+ipWords('192.168.90.15'))">🔴 جرّب الإنذار</button>
-  <button class="btn" onclick="unlockAudio();NATIVE_SND()?MSC.notify('تجربة: أكسس 90.15 رجع شغال','','ok'):playKind('ok');if(SND.get().voice)speak('الجهاز ZYAD-AP رجع شغال. آي بي '+ipWords('192.168.90.15'))">🟢 جرّب الرجوع</button></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="unlockAudio();NATIVE_SND()?MSC.notify('تجربة: أكسس 90.15 واقع','192.168.90.15','crit'):playKind('crit');if(SND.get().voice)speak('انتباه. الجهاز ZYAD-AP متوقف عن العمل. عنوان الآي بي: '+ipWords('192.168.90.15'))">🔴 جرّب الإنذار</button>
+  <button class="btn" onclick="unlockAudio();NATIVE_SND()?MSC.notify('تجربة: أكسس 90.15 رجع شغال','','ok'):playKind('ok');if(SND.get().voice)speak('الجهاز ZYAD-AP عاد إلى العمل. عنوان الآي بي: '+ipWords('192.168.90.15'))">🟢 جرّب الرجوع</button></div>
   ${!NATIVE_SND() ? `<div class="muted xs" style="margin-top:10px">المتصفح مش بيشغّل صوت غير بعد ما تضغط في الصفحة مرة. لو الزرار فوق مكتوب عليه «اضغط لتفعيل الصوت» اضغط عليه. خلي الصفحة مفتوحة (ممكن تبقى متصغّرة).</div>` : ''}</div>`;
 }
 
