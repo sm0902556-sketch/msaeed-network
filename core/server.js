@@ -1644,10 +1644,22 @@ async function boardScan(id) {
   }
   for (const l of sec('PROPS').split('\n').filter(Boolean)) { const v = l.split('|')[1] || ''; if (v.length >= 16) { const off = parseInt(v.slice(8, 16), 16); if (off < size) cells.set(off, { kind: 'eth', why: 'mtd-mac-address ' + off.toString(16) }); } }
   for (const base of [0, 0x8000]) { const id2 = hex.slice(base * 2 + 2, base * 2 + 4); if ((id2 === '76' || id2 === '79') && macOkHex(at(base + 4)) && !cells.has(base + 4)) cells.set(base + 4, { kind: 'wifi', why: 'MT' + id2 + hex.slice(base * 2, base * 2 + 2) }); }
+  // ماكات الجهاز الحقيقية من الكروت الفعلية — أدق طريقة: ندوّر على الماك ده نفسه جوه factory
+  const net = sec('NET').split('\n').filter(Boolean).map(l => { const [n, a] = l.split(' '); return { n, a }; }).filter(x => /^(br-lan|eth\d|lan\d|wan|wlan\d|phy\d)/.test(x.n));
+  const baseOf = mac => { const b = mac.toLowerCase().split(':'); b[0] = (parseInt(b[0], 16) & ~2).toString(16).padStart(2, '0'); return b.join(':'); };
+  const realMacs = new Set(net.map(x => x.a).filter(a => /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(a)).map(a => a.toLowerCase()));
+  const realBases = new Set([...realMacs].map(baseOf));
+  // دوّر على الماك الحقيقي (وصيغته الأساسية) داخل الفلاشة وحدد مكانه بالظبط
+  for (const rm of new Set([...realMacs, ...realBases])) {
+    const needle = rm.replace(/:/g, ''); let idx = hex.indexOf(needle);
+    while (idx >= 0) { if (idx % 2 === 0) { const off = idx / 2; if (!cells.has(off)) cells.set(off, { kind: realBases.has(rm) ? 'eth' : 'wifi', why: 'مطابق لماك الجهاز' }); } idx = hex.indexOf(needle, idx + 1); }
+  }
   const others = new Map();
   for (const x of Object.values(db.devices)) if (x.id !== id) for (const f of [{ mac: x.mac }, ...(x.ifaces || [])]) if (f.mac) others.set(f.mac.toLowerCase(), label(x));
-  const list = [...cells.entries()].sort((a, b) => a[0] - b[0]).map(([off, c]) => { const h = at(off); return { off, hex: '0x' + off.toString(16), kind: c.kind, why: c.why, mac: macOkHex(h) ? fmtMacHex(h) : null, dupWith: macOkHex(h) ? others.get(fmtMacHex(h)) || null : null }; }).filter(c => c.mac);
-  if (!list.length) throw new Error('مالقيتش مكان الماك في factory للبورده دي');
+  let list = [...cells.entries()].sort((a, b) => a[0] - b[0]).map(([off, c]) => { const h = at(off); return { off, hex: '0x' + off.toString(16), kind: c.kind, why: c.why, mac: macOkHex(h) ? fmtMacHex(h) : null, dupWith: macOkHex(h) ? others.get(fmtMacHex(h)) || null : null }; }).filter(c => c.mac);
+  // أمان: اكتب بس في المكان اللي قيمته ماك الجهاز الفعلي (أو صيغته الأساسية) — مش داتا معايرة في الـ EEPROM
+  if (realMacs.size) list = list.filter(c => realMacs.has(c.mac.toLowerCase()) || realBases.has(baseOf(c.mac)));
+  if (!list.length) throw new Error('مش قادر أتأكد من مكان ماك البورده في الجهاز ده — القيم اللي في factory مش مطابقة لماك الجهاز الفعلي، فأوقفت الكتابة للأمان (البورده دي غالبًا بتخزّن الماك بطريقة مختلفة).');
   const oui = list.find(c => c.kind === 'eth')?.mac.slice(0, 8) || list[0].mac.slice(0, 8);
   const hx = n => n.toString(16).padStart(2, '0'); let nb, t = 0;
   do { const r = crypto.randomBytes(3); nb = [hx(r[0]), hx(r[1]), hx(r[2] & 0xf0)]; if (++t > 50) throw new Error('مش قادر أعمل ماك جديد'); }
@@ -1655,7 +1667,6 @@ async function boardScan(id) {
   let e = 0, w = 2;
   for (const c of list) { const k = c.kind === 'eth' ? Math.min(e++, 1) : w++; c.newMac = `${oui}:${nb[0]}:${nb[1]}:${hx(parseInt(nb[2], 16) + k)}`; }
   boardScans[id] = { at: Date.now(), mtd, name, size, md5, hex, list };
-  const net = sec('NET').split('\n').filter(Boolean).map(l => { const [n, a] = l.split(' '); return { n, a }; }).filter(x => /^(br-lan|eth\d|lan\d|wan|wlan\d|phy\d)/.test(x.n));
   return { ok: true, part: name, mtd, size, writable, list, net, hasOverride: net.some(x => /^8e:/.test(x.a)) };
 }
 async function boardWrite(id) {
@@ -1675,7 +1686,6 @@ if [ "$(md5sum /tmp/msc_c.bin | cut -c1-32)" = "$(md5sum /tmp/msc_n.bin | cut -c
  for o in $(uci show network | grep -E "\\.macaddr='8e:" | cut -d= -f1); do uci -q delete $o; done
  for o in $(uci show wireless | grep -E "\\.macaddr='8e:" | cut -d= -f1); do uci -q delete $o; done
  uci commit network; uci commit wireless
- ${REBOOT_BG}
 elif [ "$(md5sum /tmp/msc_c.bin | cut -c1-32)" = "${s.md5}" ]; then echo NOT_WRITTEN
 else echo VERIFY_FAIL; fi
 rm -f /tmp/msc_o.bin /tmp/msc_n.bin /tmp/msc_c.bin`;
@@ -1686,7 +1696,10 @@ rm -f /tmp/msc_o.bin /tmp/msc_n.bin /tmp/msc_c.bin`;
   if (!out.includes('WRITE_OK')) throw new Error(out.trim().slice(-300) || 'فشل');
   d.macFixedAt = Date.now(); d.newMac = s.list[0].newMac; delete boardScans[id];
   addInbox('info', d, `ماك البورده اتغير لـ ${label(d)}`, `${d.ip} — ${s.list.map(c => `${c.hex}: ${c.mac} ← ${c.newMac}`).join('\n')}\nنسخة الأصل على الجهاز في /etc/msc-factory-backup.bin`);
-  saveDb(); return { ok: true, list: s.list };
+  saveDb();
+  // ريستارت فوري حقيقي (أمر مباشر — مش في الخلفية علشان ميموتش لما SSH يقفل)
+  shellOn(d, 'reboot', 8000).catch(() => {});
+  return { ok: true, list: s.list };
 }
 async function boardRestore(id) {
   const d = db.devices[id]; if (!d) throw new Error('الجهاز مش موجود');

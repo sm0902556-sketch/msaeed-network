@@ -1,11 +1,11 @@
 {
- "version": "1.8.7",
- "notes": "صوت التنبيه بقى تكة واحدة قصيرة بدل الإنذار الطويل + زر بحث الماكات المكررة في الدعم الفني + ألوان الإشعار زرقا",
+ "version": "1.8.8",
+ "notes": "ماك البورده: بيلاقي مكان الماك الحقيقي في الفلاشة ويكتب فيه بس (مش داتا معايرة)، ولو مش متأكد بيرفض؛ والريستارت بقى حقيقي",
  "files": {
-  "server.js": "300b69120fbf09cb683bad22e48235fcf28eb18ee768d8935b005c5ae671ed2f",
-  "package.json": "a3696ae4565694f9b4db72c0118598924bcbaea4eb80517fd61394367fdb6abd",
+  "server.js": "3efce01b9429268d1e563c1a3dae17ba394e8ce15e2864abcf77ad15080a2cb4",
+  "package.json": "52921f5217d27558e83cfeb2c8e5433ab267bec64796dce1c7377776e9ae5ac5",
   "public/index.html": "3b1abc4d9819b99885deb5ee76a55539179d5b92b47dbb990e71cf33b13c44fa",
-  "public/engine.js": "05b43b585439ebff4b1f6872ff1a047f982d6d87f0acd1680a6ee2d36953e2f3",
+  "public/engine.js": "24a5265f44c93919d5faf43779eafbf5589c4e81c4e7ae2933e64bc3cf7b5809",
   "public/manifest.json": "9dad41facf72d27368f19a8e16d3e4ac5dbc69817c5febc4065e365635660c31",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
