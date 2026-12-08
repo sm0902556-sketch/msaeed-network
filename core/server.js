@@ -1459,12 +1459,13 @@ app.post('/api/discover/neighbors', auth('operator'), async (req, res) => res.js
 // اكتشاف تلقائي: يلاقي الشبكة المحلية لوحده + يسحب كل الأجهزة من ARP/جيران/DHCP بتاع الراوتر — من غير ما تكتب رينج
 app.post('/api/discover/auto', auth('operator'), async (req, res) => {
   if (disc.running) return res.json({ ok: false, error: 'الاكتشاف شغّال بالفعل' });
-  const ranges = (db.settings.ranges.length ? db.settings.ranges : localRanges()).map(String).filter(r => expandRange(r).length);
+  // الأولوية: الرينجات المتظبطة ← شبكة الجهاز المحلية ← رينجات الأكسسات المعروفة (مهم على الموبايل اللي مابيقراش الشبكة)
+  const ranges = (db.settings.ranges.length ? db.settings.ranges : (localRanges().length ? localRanges() : OLD_RANGES)).map(String).filter(r => expandRange(r).length);
   let hints = {}, neighborIps = []; try { ({ hints, neighborIps } = await pullFromRouters(ranges)); } catch {}
   // بس الجيران (أجهزة شبكة حقيقية) بتتضاف كمرشحين — عملاء الهوت سبوت في ARP مابيتسحبوش
   const extraIps = neighborIps;
   const total = new Set([...ranges.flatMap(expandRange), ...extraIps]).size;
-  if (!total) return res.json({ ok: false, error: 'مش لاقي شبكة محلية ولا راوتر — اكتب رينج يدوي من فوق' });
+  if (!total) return res.json({ ok: false, error: 'مش لاقي شبكة — اكتب رينج يدوي من فوق أو دوس «ضيف رينجات الشبكة»' });
   audit(req, 'اكتشاف تلقائي', `${ranges.join('، ') || '—'}${extraIps.length ? ` + ${extraIps.length} جار من الراوتر` : ''}`);
   runDiscovery(ranges, { deep: true, skipGw: true, autoMik: true, extraIps, hints });
   res.json({ ok: true, total, fromRouter: extraIps.length, ranges });
@@ -1594,6 +1595,8 @@ function localRanges() {
     return [...new Set(out)];
   } catch { return []; }
 }
+// رينجات الأكسسات المعروفة — من غير 10.0.0.x بتاع العملاء — تُستخدم كبديل لما مفيش رينجات متظبطة (مهم على الموبايل)
+const OLD_RANGES = [15, 16, 17, 18, 20, 30, 35, 40, 50, 60, 70, 80, 90, 100].map(n => `192.168.${n}.2-254`);
 app.get('/api/wizard', auth('admin'), (req, res) => res.json({ ok: true, done: !!db.meta.setupDone, networkName: db.settings.networkName, ranges: db.settings.ranges.length ? db.settings.ranges : localRanges(), suggested: localRanges(), telegram: { chatId: db.settings.telegram.chatId, hasToken: !!db.settings.telegram.token } }));
 app.post('/api/wizard', auth('admin'), (req, res) => {
   const b = req.body, S = db.settings;

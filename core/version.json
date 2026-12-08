@@ -1,11 +1,11 @@
 {
- "version": "1.8.9",
- "notes": "توضيح لما كل الأجهزة متسجلة خلاص (زر الإضافة بيقولك السبب بدل ما يفضل ساكت)",
+ "version": "1.8.10",
+ "notes": "الاكتشاف التلقائي على الموبايل بيستخدم رينجات الأكسسات المعروفة لما مايعرفش يقرا الشبكة — بيلاقي الأكسسات بس من غير عملاء",
  "files": {
-  "server.js": "3efce01b9429268d1e563c1a3dae17ba394e8ce15e2864abcf77ad15080a2cb4",
-  "package.json": "746fedff5f1f9a2176c432dc5981fd6ca24603eaee12d2526a633a08c7325735",
+  "server.js": "a14a42e74e39f8d4990e1d7bb9044ac6642b87360c555039cc735742fc4b0f8e",
+  "package.json": "ad4387bcdf6dd916093b46cead63bb6d20b64bb165390e66fbb650de900c9be4",
   "public/index.html": "fbd21eda364b7ae41af466b2bfbe4210cc034cfeaee979b125771263a931d6a0",
-  "public/engine.js": "029bec7e7680508f6ae2b1b8fc9dcf032eba5246991ffe43473e5f7b06e845f4",
+  "public/engine.js": "3e779a224e21de0d70cf106c0c19c34928dfdac545432d980e9372e173458fe3",
   "public/manifest.json": "9dad41facf72d27368f19a8e16d3e4ac5dbc69817c5febc4065e365635660c31",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
