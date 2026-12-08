@@ -1322,6 +1322,8 @@ function newSession(res, u) {
 }
 const defaultCreds = () => db.users.some(u => u.username === 'admin' && !u.disabled && checkPass('admin', u.pass));
 app.get('/api/hello', (req, res) => res.json({ ok: true, app: APP, version: VERSION, openMode: !db.settings.requireLogin, needsAdmin: db.settings.requireLogin && !db.users.length, defaultLogin: db.settings.requireLogin && defaultCreds(), credit: CREDIT }));
+// علامة تعريف السيرفر — الموبايل بيستخدمها لما «يدوّر على الكمبيوتر لوحده» (لازم تفضل عامة من غير تسجيل دخول)
+app.get('/api/license', (req, res) => res.json({ ok: true, app: APP, name: 'msaeed-core', version: VERSION, credit: CREDIT }));
 // أول تشغيل: الأدمن بيتعمل من المتصفح
 app.post('/api/setup', (req, res) => {
   if (db.users.length) return res.status(400).json({ ok: false, error: 'الأدمن متعمل بالفعل' });
