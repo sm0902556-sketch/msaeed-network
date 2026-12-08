@@ -741,18 +741,18 @@ async function neighborDiscovery() {
 //  - hints = معلومات مساعدة (ماك/اسم) من ARP وحجوزات DHCP كمان — بتفيد في تعريف الأجهزة اللي لقيناها،
 //    بس مش بتتضاف كأجهزة لأنها مليانة عملاء الهوت سبوت (موبايلات) اللي بياخدوا IP من المايكروتك
 async function pullFromRouters(ranges = []) {
-  const hints = {}, neighborIps = new Set();
+  const hints = {}, neighborIps = new Set(), arpIps = new Set(), leaseIps = new Set();
   const add = (ip, x = {}) => { if (!isIp(ip)) return; hints[ip] = Object.assign(hints[ip] || {}, Object.fromEntries(Object.entries(x).filter(([, v]) => v != null && v !== ''))); };
   const famOf = p => /mikrotik|routeros/i.test(p) ? 'mikrotik' : /openwrt|lede/i.test(p) ? 'openwrt' : /ubnt|ubiquiti|airos/i.test(p) ? 'airos' : /dd-wrt/i.test(p) ? 'ddwrt' : null;
   const one = async (ip, port, c) => {
     let any = false;
-    // ARP = كل جهاز عليه IP (فيه العملاء) → معلومة مساعدة بس، مش مرشح
-    try { const [a] = await ros(ip, port, c.user, c.pass, [['/ip/arp/print']], 8); for (const x of a || []) add(x.address, { mac: normMac(x['mac-address']) }); any = true; }
+    // ARP = كل جهاز عليه IP (أكسسات + عملاء) — بنعرف منه الشبكة كلها
+    try { const [a] = await ros(ip, port, c.user, c.pass, [['/ip/arp/print']], 8); for (const x of a || []) { if (!isIp(x.address)) continue; arpIps.add(x.address); add(x.address, { mac: normMac(x['mac-address']) }); } any = true; }
     catch (e) { if (authErr(e.message)) return false; }
-    // الجيران = أجهزة شبكة حقيقية بتعلن عن نفسها → دي اللي بنضيفها كمرشحين
+    // الجيران = أجهزة شبكة حقيقية بتعلن عن نفسها
     try { const [n] = await ros(ip, port, c.user, c.pass, [['/ip/neighbor/print']], 8); for (const x of n || []) { const nip = x.address || x['address4']; if (!isIp(nip)) continue; neighborIps.add(nip); add(nip, { mac: normMac(x['mac-address']), hostname: x.identity, family: famOf(`${x.platform || ''} ${x.board || ''} ${x.version || ''}`) }); } any = true; } catch {}
-    // حجوزات DHCP = عملاء كمان → معلومة مساعدة بس
-    try { const [l] = await ros(ip, port, c.user, c.pass, [['/ip/dhcp-server/lease/print']], 8); for (const x of l || []) add(x.address, { mac: normMac(x['mac-address']), hostname: x['host-name'] }); } catch {}
+    // حجوزات DHCP = العملاء — بنعرف منها سَبنِت العملاء علشان نستبعده
+    try { const [l] = await ros(ip, port, c.user, c.pass, [['/ip/dhcp-server/lease/print']], 8); for (const x of l || []) { if (isIp(x.address)) leaseIps.add(x.address); add(x.address, { mac: normMac(x['mac-address']), hostname: x['host-name'] }); } } catch {}
     return any;
   };
   const done = new Set();
@@ -761,7 +761,11 @@ async function pullFromRouters(ranges = []) {
   // بوابات الرينجات (x.x.x.1) اللي لسه مش مضافة — نجرّبها مايكروتك بكل يوزرات الـ API المعروفة
   const gws = [...new Set(ranges.map(r => (expandRange(r)[0] || '').replace(/\.\d+$/, '.1')))].filter(gw => isIp(gw) && !done.has(gw));
   for (const gw of gws) for (const c of credList('mikrotik', { ip: gw })) { if (await one(gw, 8728, c)) { done.add(gw); break; } }
-  return { hints, neighborIps: [...neighborIps] };
+  // سَبنِتات العملاء = اللي فيها حجوزات DHCP (الهوت سبوت). الأجهزة = ARP اللي مش في سَبنِت عملاء.
+  // أمان: ناخد ARP كأجهزة بس لو عرفنا سَبنِت العملاء (فيه حجوزات) علشان نقدر نستبعدهم؛ غير كده نكتفي بالجيران
+  const clientNets = new Set([...leaseIps].map(ip => ip.replace(/\.\d+$/, '')));
+  const apIps = clientNets.size ? [...arpIps].filter(ip => !clientNets.has(ip.replace(/\.\d+$/, ''))) : [];
+  return { hints, neighborIps: [...neighborIps], apIps, clientNets: [...clientNets] };
 }
 function addDevices(items, base = {}) {
   const added = [];
@@ -1459,14 +1463,16 @@ app.post('/api/discover/neighbors', auth('operator'), async (req, res) => res.js
 // اكتشاف تلقائي: يلاقي الشبكة المحلية لوحده + يسحب كل الأجهزة من ARP/جيران/DHCP بتاع الراوتر — من غير ما تكتب رينج
 app.post('/api/discover/auto', auth('operator'), async (req, res) => {
   if (disc.running) return res.json({ ok: false, error: 'الاكتشاف شغّال بالفعل' });
-  // الأولوية: الرينجات المتظبطة ← شبكة الجهاز المحلية ← رينجات الأكسسات المعروفة (مهم على الموبايل اللي مابيقراش الشبكة)
-  const ranges = (db.settings.ranges.length ? db.settings.ranges : (localRanges().length ? localRanges() : OLD_RANGES)).map(String).filter(r => expandRange(r).length);
-  let hints = {}, neighborIps = []; try { ({ hints, neighborIps } = await pullFromRouters(ranges)); } catch {}
-  // بس الجيران (أجهزة شبكة حقيقية) بتتضاف كمرشحين — عملاء الهوت سبوت في ARP مابيتسحبوش
-  const extraIps = neighborIps;
+  // بنعرف الشبكة من المايكروتك مباشرة (ARP + الجيران)، والرينجات بديل لو مفيش راوتر
+  let hints = {}, neighborIps = [], apIps = []; try { ({ hints, neighborIps, apIps } = await pullFromRouters(db.settings.ranges.length ? db.settings.ranges : [])); } catch {}
+  // لو الراوتر عرّفنا الأجهزة (ARP بعد استبعاد العملاء + الجيران) نستخدمها على طول من غير سكان رينج
+  const fromRouter = [...new Set([...neighborIps, ...apIps])];
+  // الرينجات: المتظبطة ← شبكة الجهاز ← رينجات الأكسسات المعروفة. ولو الراوتر عرّف الأجهزة، مش محتاجين سكان رينج أصلاً
+  const ranges = fromRouter.length ? [] : (db.settings.ranges.length ? db.settings.ranges : (localRanges().length ? localRanges() : OLD_RANGES)).map(String).filter(r => expandRange(r).length);
+  const extraIps = fromRouter;
   const total = new Set([...ranges.flatMap(expandRange), ...extraIps]).size;
   if (!total) return res.json({ ok: false, error: 'مش لاقي شبكة — اكتب رينج يدوي من فوق أو دوس «ضيف رينجات الشبكة»' });
-  audit(req, 'اكتشاف تلقائي', `${ranges.join('، ') || '—'}${extraIps.length ? ` + ${extraIps.length} جار من الراوتر` : ''}`);
+  audit(req, 'اكتشاف تلقائي', `${extraIps.length ? `${extraIps.length} من الراوتر` : ranges.join('، ') || '—'}`);
   runDiscovery(ranges, { deep: true, skipGw: true, autoMik: true, extraIps, hints });
   res.json({ ok: true, total, fromRouter: extraIps.length, ranges });
 });
