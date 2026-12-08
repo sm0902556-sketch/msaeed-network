@@ -1153,6 +1153,8 @@ async function apCheck(by = 'manual') {
 // فحص واحد بيدخل على كل أكسس OpenWrt ويجيب: الكروت وماكاتها، بورت النت (الأبلينك)، ورسايل اللوب من سجل الكيرنل
 const L2_SH = `echo "UP=$(cut -d. -f1 /proc/uptime)"; gw=$(ip route 2>/dev/null | awk '/default/{print $3; exit}'); [ -z "$gw" ] && gw=$(uci -q get network.lan.gateway); mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); if [ -z "$mac" ] && [ -n "$gw" ]; then ping -c1 -W1 $gw >/dev/null 2>&1; mac=$(ip neigh show $gw 2>/dev/null | awk '/lladdr/{print $5; exit}'); fi; up=""; [ -n "$mac" ] && up=$(bridge fdb show br br-lan 2>/dev/null | grep -i "$mac" | grep -v self | awk '{print $3; exit}'); [ -z "$up" ] && up=$(bridge fdb show br br-lan 2>/dev/null | grep -v -e self -e permanent | awk '{print $3}' | sort | uniq -c | sort -rn | awk '{print $2; exit}'); echo "UPLINK=$up"; for n in /sys/class/net/*; do b=$(basename $n); echo "IF $b $(cat $n/address 2>/dev/null) $(cat $n/operstate 2>/dev/null) $([ -e $n/brport ] && echo br || echo -)"; done; echo "##LOG"; dmesg 2>/dev/null | grep -iE "own address as source|loop detected|loop on port|storm" | tail -40`;
 const SKIP_IF = /^(lo|ifb|gre|gretap|ip6|sit|teql|erspan|tun|wg|ppp|veth|docker|dummy|bond|imq)/;
+// واجهات لاسلكية — «own address as source» عليها طبيعي في الريبيتر/WDS مش لوب حقيقي
+const WL_IF = /(^|[-_])sta\d|wlan|wds|mesh|apcli|^ath\d|^ra\d|^wl\d|^phy\d/i;
 const isLoopLine = l => /own address as source|loop detected|loop on port|storm/i.test(l);
 const dmesgTs = l => { const m = String(l).match(/^\[\s*([\d.]+)\]/); return m ? Number(m[1]) : 0; };
 const lineMac = l => (String(l).match(/addr:?\s*([0-9a-f]{2}(?::[0-9a-f]{2}){5})/i) || [])[1]?.toLowerCase() || null;
@@ -1220,9 +1222,13 @@ function loopReport() {
   for (const [id, r] of Object.entries(R)) {
     const d = db.devices[id]; if (!d) continue;
     const ack = d.loopAck && r.up >= d.loopAck.up ? d.loopAck.ts : 0;   // لو الجهاز عمل ريستارت السجل بدأ من الأول
-    const lines = r.log.filter(l => !dupSet.has(lineMac(l)) && dmesgTs(l) > ack);
+    const wlUplink = r.uplink && WL_IF.test(r.uplink);                   // الجهاز وصلته من فوق لاسلكي (ريبيتر)
+    let lines = r.log.filter(l => !dupSet.has(lineMac(l)) && dmesgTs(l) > ack);
+    // على الريبيتر: «own address» طبيعي — نشترط إشارة لوب صريحة بس
+    if (wlUplink) lines = lines.filter(l => /loop detected|loop on port|storm/i.test(l));
     if (!lines.length) continue;
-    const ports = loopPorts(lines); const mine = ports.filter(p => p !== r.uplink);
+    const ports = loopPorts(lines).filter(p => !WL_IF.test(p));          // استبعد الواجهات اللاسلكية من بورتات اللوب
+    const mine = ports.filter(p => p !== r.uplink);
     const item = { id, name: label(d), ip: d.ip, uplink: r.uplink, ports: mine, allPorts: ports, count: lines.length, lines: lines.slice(-10), lastTs: Math.max(...lines.map(dmesgTs)), up: r.up, ago: r.up - Math.max(...lines.map(dmesgTs)) };
     if (mine.length || !ports.length) local.push(item); else upstream.push(item);
   }
