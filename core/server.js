@@ -858,42 +858,63 @@ function errAr(m) {
   return m;
 }
 const jobs = [];
-// «أمر للكل مرة واحدة»: بيبعت للأجهزة كلها مع بعض أمر ريستارت متأجل، وكل جهاز بيأكد إنه خد الأمر،
-// وبعدها كلهم بيعملوا ريستارت في نفس اللحظة — فترتيب السلسلة مش مهم
+// «أمر للكل مرة واحدة» — على مرحلتين:
+//  1) نتأكد إن كل جهاز واصل والدخول عليه شغال (من غير ما نرستر حاجة)
+//  2) بعد المهلة: نبعت أمر ريستارت حقيقي وفوري للكل اللي اتأكدوا دفعة واحدة من السيرفر
+// كده الريستارت بيحصل فعلًا (مش «sleep; reboot» في الخلفية اللي بيموت لما SSH يقفل)،
+// وبيحصل لكلهم مع بعض فترتيب السلسلة مش مهم.
 async function runBroadcast({ ids, delaySec = 30, by = 'manual', name = 'ريستارت للكل مرة واحدة' }) {
   const list = ids.map(id => db.devices[id]).filter(d => d && ACTIONS.reboot.families.includes(d.family));
-  const at = Date.now() + Math.max(10, delaySec) * 1000;
-  const job = { id: uid(), action: 'reboot', name, total: list.length, done: 0, ok: 0, fail: 0, results: [], startedAt: Date.now(), endedAt: 0, by, running: true, rebootAt: at };
+  delaySec = Math.max(10, delaySec);
+  const at = Date.now() + delaySec * 1000;
+  const job = { id: uid(), action: 'reboot', name, total: list.length, done: 0, ok: 0, fail: 0, results: [], startedAt: Date.now(), endedAt: 0, by, running: true, rebootAt: at, phase: 'confirm' };
   jobs.unshift(job); if (jobs.length > 40) jobs.length = 40;
   (async () => {
-    await pool(list, 32, async d => {
+    // ===== المرحلة 1: نتأكد مين واصل فعلًا (من غير ريستارت) =====
+    const ready = [];
+    await pool(list, 24, async d => {
       const r = { id: d.id, name: label(d), ip: d.ip };
-      const left = Math.max(2, Math.round((at - Date.now()) / 1000));
       try {
-        if (d.state === 'down' || d.state === 'affected') throw new Error(d.state === 'down' ? 'الجهاز واقع — مش هينفع يوصله الأمر' : 'مش واصل بسبب الجهاز اللي قبله');
         if (d.family === 'mikrotik') {
           const c = credList('mikrotik', d)[0]; if (!c) throw new Error('مفيش يوزر مايكروتك');
           await ros(d.ip, d.apiPort || 8728, c.user, c.pass, [['/system/identity/print']], 6); // نتأكد إن الدخول شغال
-          setTimeout(() => ros(d.ip, d.apiPort || 8728, c.user, c.pass, [['/system/reboot']], 6).catch(() => {}), Math.max(0, at - Date.now()));
-          r.out = `خد الأمر — ريستارت بعد ${left} ثانية`;
         } else {
-          const fw = fwGroupOf(d); const rb = fw?.rebootCmd || 'reboot';
-          const cmd = fw?.rebootCmd ? `(command -v setsid >/dev/null 2>&1 && setsid sh -c ${shq('sleep ' + left + '; ' + rb)} || nohup sh -c ${shq('sleep ' + left + '; ' + rb)}) </dev/null >/dev/null 2>&1 & echo SCHED_OK` : d.family === 'realtek'
-            ? `(sleep ${left}; reboot) </dev/null >/dev/null 2>&1 & echo SCHED_OK`
-            : `(command -v setsid >/dev/null 2>&1 && setsid sh -c 'sleep ${left}; reboot' || nohup sh -c 'sleep ${left}; reboot') </dev/null >/dev/null 2>&1 & echo SCHED_OK`;
-          const out = await shellOn(d, cmd, 15000);
-          if (!out.includes('SCHED_OK')) throw new Error('مأكدش إنه خد الأمر');
-          r.out = `خد الأمر — ريستارت بعد ${left} ثانية`;
+          const out = await shellOn(d, 'echo RDY', 12000);
+          if (!/RDY/.test(out)) throw new Error('مأكدش إنه واصل');
         }
-        r.ok = true; job.ok++;
+        r.ok = true; r.out = `جاهز — هيرستر مع الكل بعد ${Math.max(2, Math.round((at - Date.now()) / 1000))} ثانية`;
+        ready.push({ d, r }); job.ok++;
       } catch (e) { r.ok = false; r.out = errAr(e.message); job.fail++; }
       job.done++; job.results.push(r);
     });
+    job.confirmed = ready.length;
+    // ===== استنى لحد الموعد المحدد عشان الكل يرستر مع بعض =====
+    job.phase = 'wait';
+    await new Promise(res => setTimeout(res, Math.max(0, at - Date.now())));
+    // ===== المرحلة 2: أمر ريستارت فوري وحقيقي للكل دفعة واحدة =====
+    job.phase = 'reboot';
+    await pool(ready, 32, async ({ d, r }) => {
+      try {
+        if (d.family === 'mikrotik') {
+          const c = credList('mikrotik', d)[0];
+          await ros(d.ip, d.apiPort || 8728, c.user, c.pass, [['/system/reboot']], 6).catch(() => {});
+        } else {
+          // أمر فوري مباشر (مش في الخلفية) — reboot بيسلّم لـ init فميموتش لما SSH يقفل
+          const fw = fwGroupOf(d); const rb = fw?.rebootCmd || 'reboot';
+          await shellOn(d, rb, 10000);
+        }
+        r.out = 'اترستر ✅';
+      } catch (e) {
+        // قفل الاتصال وقت الريستارت متوقع — ده معناه إنه بدأ يرستر فعلًا
+        if (/closed|timeout|ETIMEDOUT|ECONNRESET|not established|ended|disconnect/i.test(e.message)) { r.out = 'اترستر ✅'; }
+        else { r.ok = false; r.out = errAr(e.message); job.ok--; job.fail++; }
+      }
+    });
     job.sentAt = Date.now();
-    await new Promise(res => setTimeout(res, Math.max(0, at - Date.now()) + 2000));
-    job.running = false; job.endedAt = Date.now();
+    job.running = false; job.endedAt = Date.now(); job.phase = 'done';
     db.jobs.unshift({ ...job, results: job.results.slice(0, 300) }); if (db.jobs.length > 60) db.jobs.length = 60;
-    addInbox(job.fail ? 'warn' : 'info', null, `${name}: ${job.ok} من ${job.total} خدوا الأمر`, job.results.filter(r => !r.ok).map(r => `${r.name} (${r.ip}): ${r.out}`).join('\n'));
+    addInbox(job.fail ? 'warn' : 'info', null, `${name}: ${job.ok} من ${job.total} اترستروا`, job.results.filter(r => !r.ok).map(r => `${r.name} (${r.ip}): ${r.out}`).join('\n'));
+    if (db.settings.telegram.notifyReboot) queueTelegram(`🔄 <b>${escH(name)}</b>\n✅ ${job.ok} من ${job.total} اترستروا${job.fail ? `\n❌ مش واصل: ${job.results.filter(r => !r.ok).slice(0, 10).map(r => escH(r.name)).join('، ')}` : ''}`);
     saveDb();
   })();
   return job;

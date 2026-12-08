@@ -1,11 +1,11 @@
 {
- "version": "1.8.0",
- "notes": "اختيار أجهزة الشبكة الحقيقية بس (مش الموبايلات والعملاء)",
+ "version": "1.8.1",
+ "notes": "ريستارت جماعي حقيقي: الأول بيتأكد مين واصل، وبعدها بيرستر الكل فعلًا دفعة واحدة (كان بيقول اتبعت ومايرسترش)",
  "files": {
-  "server.js": "74fce8bbe798b44889f8db06eeee1a478ff90bb012d69154ca96820a8f5c2961",
-  "package.json": "8a815bfcedaa7ff791e935449ad19837a28ca0134b06b15ca8cec0b48e72f5e1",
-  "public/index.html": "4073c2ee8bbb4d744b2aa989259874491e300e72b7cf6e938fd09338f0f46eb3",
-  "public/engine.js": "8722b63cb138fb93e3021d8df84b101f1442dba037812e7caf2f9221069d0142",
+  "server.js": "3795828fad4b154f6717e4eedc058ffb32d5b7c8752eae95d73befcc309a5bb8",
+  "package.json": "437bc28073df2dc866d6f9506e9d515838fa6206beed46e775da7e401ab3fbd9",
+  "public/index.html": "5a4c59da22f25f058ad38e23c72890fa4fca936ee324cd1d16a20788090e7d32",
+  "public/engine.js": "e018685fe619d6f8abf2180946a8205f693348c29e79ab5fc4e79f40f23b7d24",
   "public/manifest.json": "9dad41facf72d27368f19a8e16d3e4ac5dbc69817c5febc4065e365635660c31",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
