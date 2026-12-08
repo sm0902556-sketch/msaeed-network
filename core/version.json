@@ -1,11 +1,11 @@
 {
- "version": "1.8.1",
- "notes": "ريستارت جماعي حقيقي: الأول بيتأكد مين واصل، وبعدها بيرستر الكل فعلًا دفعة واحدة (كان بيقول اتبعت ومايرسترش)",
+ "version": "1.8.2",
+ "notes": "اكتشاف تلقائي: الأداة تلاقي شبكتك لوحدها وتسحب الأجهزة من الراوتر (ARP + الجيران + DHCP) من غير ما تكتب رينج",
  "files": {
-  "server.js": "3795828fad4b154f6717e4eedc058ffb32d5b7c8752eae95d73befcc309a5bb8",
-  "package.json": "437bc28073df2dc866d6f9506e9d515838fa6206beed46e775da7e401ab3fbd9",
-  "public/index.html": "5a4c59da22f25f058ad38e23c72890fa4fca936ee324cd1d16a20788090e7d32",
-  "public/engine.js": "e018685fe619d6f8abf2180946a8205f693348c29e79ab5fc4e79f40f23b7d24",
+  "server.js": "0b47613132be40a9241158cb6afa3cbb2aaf0c6438146ad099716dcb4d79ffc3",
+  "package.json": "7aa0e4782e75437a62ebc14d7202f0ec37974b2a378f60ae7913dcf15d53eefa",
+  "public/index.html": "be1751adea6b77e8e4cf11d0b6487202f52a6890585811aba932a6f62a8c58f5",
+  "public/engine.js": "70bc7ae0c06a3775d8f6ee3c2f9d9dd49562149e3f9681d7dedfdecd38dbd798",
   "public/manifest.json": "9dad41facf72d27368f19a8e16d3e4ac5dbc69817c5febc4065e365635660c31",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
