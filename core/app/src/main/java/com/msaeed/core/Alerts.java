@@ -19,7 +19,7 @@ import android.speech.tts.TextToSpeech;
 import java.util.Locale;
 
 public class Alerts {
-    static final String CH_CRIT = "msc_crit2", CH_INFO = "msc_info", CH_KEEP = "msc_keep";
+    static final String CH_CRIT = "msc_crit3", CH_INFO = "msc_info", CH_KEEP = "msc_keep";
     final Context ctx; TextToSpeech tts; boolean ttsOk = false; int nid = 100;
 
     Alerts(Context c) {
@@ -38,10 +38,10 @@ public class Alerts {
     static void channels(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         NotificationChannel crit = new NotificationChannel(CH_CRIT, "إنذار جهاز واقع", NotificationManager.IMPORTANCE_HIGH);
-        Uri alarm = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-        if (alarm == null) alarm = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-        crit.setSound(alarm, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-        crit.enableVibration(true); crit.setVibrationPattern(new long[]{0, 600, 300, 600, 300, 900});
+        // رنة إشعار قصيرة (تكة) بدل نغمة المنبه الطويلة
+        Uri tick = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        crit.setSound(tick, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        crit.enableVibration(true); crit.setVibrationPattern(new long[]{0, 180}); // اهتزازة واحدة قصيرة
         crit.setBypassDnd(true);
         NotificationChannel info = new NotificationChannel(CH_INFO, "تنبيهات الشبكة", NotificationManager.IMPORTANCE_DEFAULT);
         NotificationChannel keep = new NotificationChannel(CH_KEEP, "التشغيل في الخلفية", NotificationManager.IMPORTANCE_MIN);
@@ -60,7 +60,7 @@ public class Alerts {
             Notification.Builder b = new Notification.Builder(ctx, crit ? CH_CRIT : CH_INFO)
                 .setSmallIcon(android.R.drawable.stat_sys_warning)
                 .setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
-                .setAutoCancel(true).setContentIntent(openApp()).setColor(0xFFF5B301);
+                .setAutoCancel(true).setContentIntent(openApp()).setColor(0xFF2F6BED);
             if (crit) b.setCategory(Notification.CATEGORY_ALARM);
             ctx.getSystemService(NotificationManager.class).notify(nid++, b.build());
             if (nid > 400) nid = 100;
@@ -71,12 +71,13 @@ public class Alerts {
         if (ttsOk) tts.speak(text, TextToSpeech.QUEUE_ADD, null, "msc" + System.nanoTime());
     }
 
-    // إنذار قصير (للتكرار لحد ما تشوف التنبيهات)
+    // تكة واحدة قصيرة بس (مش إنذار متكرر)
     void alarm() {
         new Thread(() -> {
             try {
-                ToneGenerator tg = new ToneGenerator(AudioManager.STREAM_ALARM, 100);
-                for (int i = 0; i < 3; i++) { tg.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 900); Thread.sleep(1100); }
+                ToneGenerator tg = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90);
+                tg.startTone(ToneGenerator.TONE_PROP_BEEP, 140);
+                Thread.sleep(260);
                 tg.release();
             } catch (Exception e) { }
         }).start();
