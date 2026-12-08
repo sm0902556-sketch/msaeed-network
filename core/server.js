@@ -736,16 +736,22 @@ async function neighborDiscovery() {
   return out;
 }
 // بيسحب كل الأجهزة اللي البوابة/المايكروتك شايفاها أوتوماتيك: ARP (كل جهاز عليه IP) + الجيران + حجوزات DHCP
-// بيرجّع { ip: {mac, hostname, family} } — من غير ما المستخدم يكتب حاجة
+// بيرجّع { hints, neighborIps }:
+//  - neighborIps = أجهزة شبكة حقيقية بتعلن عن نفسها (الجيران MNDP/CDP/LLDP = راوترات وأكسسات) — دي بس اللي بنضيفها كمرشحين
+//  - hints = معلومات مساعدة (ماك/اسم) من ARP وحجوزات DHCP كمان — بتفيد في تعريف الأجهزة اللي لقيناها،
+//    بس مش بتتضاف كأجهزة لأنها مليانة عملاء الهوت سبوت (موبايلات) اللي بياخدوا IP من المايكروتك
 async function pullFromRouters(ranges = []) {
-  const info = {};
-  const add = (ip, x = {}) => { if (!isIp(ip)) return; info[ip] = Object.assign(info[ip] || {}, Object.fromEntries(Object.entries(x).filter(([, v]) => v != null && v !== ''))); };
+  const hints = {}, neighborIps = new Set();
+  const add = (ip, x = {}) => { if (!isIp(ip)) return; hints[ip] = Object.assign(hints[ip] || {}, Object.fromEntries(Object.entries(x).filter(([, v]) => v != null && v !== ''))); };
   const famOf = p => /mikrotik|routeros/i.test(p) ? 'mikrotik' : /openwrt|lede/i.test(p) ? 'openwrt' : /ubnt|ubiquiti|airos/i.test(p) ? 'airos' : /dd-wrt/i.test(p) ? 'ddwrt' : null;
   const one = async (ip, port, c) => {
     let any = false;
+    // ARP = كل جهاز عليه IP (فيه العملاء) → معلومة مساعدة بس، مش مرشح
     try { const [a] = await ros(ip, port, c.user, c.pass, [['/ip/arp/print']], 8); for (const x of a || []) add(x.address, { mac: normMac(x['mac-address']) }); any = true; }
     catch (e) { if (authErr(e.message)) return false; }
-    try { const [n] = await ros(ip, port, c.user, c.pass, [['/ip/neighbor/print']], 8); for (const x of n || []) { const nip = x.address || x['address4']; add(nip, { mac: normMac(x['mac-address']), hostname: x.identity, family: famOf(`${x.platform || ''} ${x.board || ''} ${x.version || ''}`) }); } any = true; } catch {}
+    // الجيران = أجهزة شبكة حقيقية بتعلن عن نفسها → دي اللي بنضيفها كمرشحين
+    try { const [n] = await ros(ip, port, c.user, c.pass, [['/ip/neighbor/print']], 8); for (const x of n || []) { const nip = x.address || x['address4']; if (!isIp(nip)) continue; neighborIps.add(nip); add(nip, { mac: normMac(x['mac-address']), hostname: x.identity, family: famOf(`${x.platform || ''} ${x.board || ''} ${x.version || ''}`) }); } any = true; } catch {}
+    // حجوزات DHCP = عملاء كمان → معلومة مساعدة بس
     try { const [l] = await ros(ip, port, c.user, c.pass, [['/ip/dhcp-server/lease/print']], 8); for (const x of l || []) add(x.address, { mac: normMac(x['mac-address']), hostname: x['host-name'] }); } catch {}
     return any;
   };
@@ -755,7 +761,7 @@ async function pullFromRouters(ranges = []) {
   // بوابات الرينجات (x.x.x.1) اللي لسه مش مضافة — نجرّبها مايكروتك بكل يوزرات الـ API المعروفة
   const gws = [...new Set(ranges.map(r => (expandRange(r)[0] || '').replace(/\.\d+$/, '.1')))].filter(gw => isIp(gw) && !done.has(gw));
   for (const gw of gws) for (const c of credList('mikrotik', { ip: gw })) { if (await one(gw, 8728, c)) { done.add(gw); break; } }
-  return info;
+  return { hints, neighborIps: [...neighborIps] };
 }
 function addDevices(items, base = {}) {
   const added = [];
@@ -1454,12 +1460,13 @@ app.post('/api/discover/neighbors', auth('operator'), async (req, res) => res.js
 app.post('/api/discover/auto', auth('operator'), async (req, res) => {
   if (disc.running) return res.json({ ok: false, error: 'الاكتشاف شغّال بالفعل' });
   const ranges = (db.settings.ranges.length ? db.settings.ranges : localRanges()).map(String).filter(r => expandRange(r).length);
-  let info = {}; try { info = await pullFromRouters(ranges); } catch {}
-  const extraIps = Object.keys(info);
+  let hints = {}, neighborIps = []; try { ({ hints, neighborIps } = await pullFromRouters(ranges)); } catch {}
+  // بس الجيران (أجهزة شبكة حقيقية) بتتضاف كمرشحين — عملاء الهوت سبوت في ARP مابيتسحبوش
+  const extraIps = neighborIps;
   const total = new Set([...ranges.flatMap(expandRange), ...extraIps]).size;
   if (!total) return res.json({ ok: false, error: 'مش لاقي شبكة محلية ولا راوتر — اكتب رينج يدوي من فوق' });
-  audit(req, 'اكتشاف تلقائي', `${ranges.join('، ') || '—'}${extraIps.length ? ` + ${extraIps.length} من الراوتر` : ''}`);
-  runDiscovery(ranges, { deep: true, skipGw: true, autoMik: true, extraIps, hints: info });
+  audit(req, 'اكتشاف تلقائي', `${ranges.join('، ') || '—'}${extraIps.length ? ` + ${extraIps.length} جار من الراوتر` : ''}`);
+  runDiscovery(ranges, { deep: true, skipGw: true, autoMik: true, extraIps, hints });
   res.json({ ok: true, total, fromRouter: extraIps.length, ranges });
 });
 app.post('/api/discover/add', auth('operator'), (req, res) => {
