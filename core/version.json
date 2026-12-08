@@ -1,11 +1,11 @@
 {
- "version": "1.8.4",
- "notes": "الاكتشاف التلقائي بقى يسحب أجهزة الشبكة الحقيقية بس (الجيران) — مش عملاء الهوت سبوت اللي في ARP",
+ "version": "1.8.5",
+ "notes": "شكل جديد على ستايل Core-X: ثيم أزرق/كحلي + صندوق لوجو + عناوين أقسام زرقا (مع تصليح سحب العملاء)",
  "files": {
   "server.js": "300b69120fbf09cb683bad22e48235fcf28eb18ee768d8935b005c5ae671ed2f",
-  "package.json": "f68b1470c55de1a220fb0bf30aa2ebdbe9c9b67c24615bf7ce6dd23e39282159",
-  "public/index.html": "be1751adea6b77e8e4cf11d0b6487202f52a6890585811aba932a6f62a8c58f5",
-  "public/engine.js": "cc2d157b488fbe056475307f779fdde9908a4d389f8912454e0122feb20e5265",
+  "package.json": "2a710b0b5d9c734a0febbd5e698e149b1803b3a9b1a1d6d8de74b366a989f442",
+  "public/index.html": "2c907f240b98375352c9d9aed21ed09d2045649bbe0425284ddba4efdecd09a7",
+  "public/engine.js": "c68b4d39ac50180e69f6f15b5918ae8db7d5b3cef97fdca78a9eb3bccab36d89",
   "public/manifest.json": "9dad41facf72d27368f19a8e16d3e4ac5dbc69817c5febc4065e365635660c31",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }
