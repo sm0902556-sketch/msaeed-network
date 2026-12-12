@@ -1,11 +1,11 @@
 {
- "version": "1.8.13",
- "notes": "تصليح إنذار اللوب الكاذب على الوصلات اللاسلكية (ريبيتر) + عرض اسم الجهاز في الدعم الفني من غير تكرار الـIP — متجرّب على محاكي",
+ "version": "1.8.14",
+ "notes": "رجوع تغيير ماك البورده زي ما كان: بيعرض كل الأماكن ويسيبك تكتب، مع علامة ✓ على المكان الأرجح",
  "files": {
-  "server.js": "82bf303a503bec10ebd68d1b04eaa2e1311f01a556fdeda8755affc3184b5ac7",
-  "package.json": "d94322a616715bb242b19ef985ef964482a50e375852d46b948ab19629876045",
-  "public/index.html": "31bf240a7220d5e67a8333299d9b191abfd1ea0c565c8e783ea1780ff73855a8",
-  "public/engine.js": "85dce4486e4587c0edde8d3651b7174cd951e705513b3e00981b5ac8e09190d3",
+  "server.js": "4803c60e5884a46e21d7e33e1e0d1becebc4014eab0dcce7b47633bd15136dae",
+  "package.json": "396bc31deb601c36cbc3d5adf1834e494bb3cda0174b6226693157960fa83552",
+  "public/index.html": "6d0ffca1a604f34ddca567c35325467d42176165153e146867add23b0c3bb5e2",
+  "public/engine.js": "a7081af4eeb0c227baf39ca6d4140bad346587581f0f4b06407bdae629a20186",
   "public/manifest.json": "9dad41facf72d27368f19a8e16d3e4ac5dbc69817c5febc4065e365635660c31",
   "public/icon.svg": "34af4dd983de612765d1be6b005bbb88c402d09e3fea638c189577c2a5acc74e"
  }

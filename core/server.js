@@ -1672,9 +1672,10 @@ async function boardScan(id) {
   const others = new Map();
   for (const x of Object.values(db.devices)) if (x.id !== id) for (const f of [{ mac: x.mac }, ...(x.ifaces || [])]) if (f.mac) others.set(f.mac.toLowerCase(), label(x));
   let list = [...cells.entries()].sort((a, b) => a[0] - b[0]).map(([off, c]) => { const h = at(off); return { off, hex: '0x' + off.toString(16), kind: c.kind, why: c.why, mac: macOkHex(h) ? fmtMacHex(h) : null, dupWith: macOkHex(h) ? others.get(fmtMacHex(h)) || null : null }; }).filter(c => c.mac);
-  // أمان: اكتب بس في المكان اللي قيمته ماك الجهاز الفعلي (أو صيغته الأساسية) — مش داتا معايرة في الـ EEPROM
-  if (realMacs.size) list = list.filter(c => realMacs.has(c.mac.toLowerCase()) || realBases.has(baseOf(c.mac)));
-  if (!list.length) throw new Error('مش قادر أتأكد من مكان ماك البورده في الجهاز ده — القيم اللي في factory مش مطابقة لماك الجهاز الفعلي، فأوقفت الكتابة للأمان (البورده دي غالبًا بتخزّن الماك بطريقة مختلفة).');
+  // بنعلّم المكان اللي قيمته مطابقة لماك الجهاز الفعلي (الأرجح إنه الصح) من غير ما نمنع الباقي
+  for (const c of list) c.match = realMacs.has(c.mac.toLowerCase()) || realBases.has(baseOf(c.mac));
+  list.sort((a, b) => (b.match ? 1 : 0) - (a.match ? 1 : 0));   // المطابق الأول
+  if (!list.length) throw new Error('مالقيتش مكان الماك في factory للبورده دي');
   const oui = list.find(c => c.kind === 'eth')?.mac.slice(0, 8) || list[0].mac.slice(0, 8);
   const hx = n => n.toString(16).padStart(2, '0'); let nb, t = 0;
   do { const r = crypto.randomBytes(3); nb = [hx(r[0]), hx(r[1]), hx(r[2] & 0xf0)]; if (++t > 50) throw new Error('مش قادر أعمل ماك جديد'); }
